@@ -122,10 +122,6 @@ pub const ADMIN_FEE_BPS: u64 = 50;
 /// Sol motherlode fee in basis points.
 pub const SOL_MOTHERLODE_BPS: u64 = 100;
 
-/// Share of every SOL motherlode withdrawal (`PreBuyGold`) that goes to the rush SOL vault, in
-/// basis points. The rest is swapped into XAUt0 gold rewards by `BuyGold`.
-pub const RUSH_SOL_MOTHERLODE_BPS: u64 = 1_000; // 10%
-
 /// Referral share in basis points.
 pub const REFERRAL_BPS: u64 = 50;
 

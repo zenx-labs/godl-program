@@ -1385,7 +1385,6 @@ pub fn pre_buy_gold(signer: Pubkey, amount: u64) -> Instruction {
             AccountMeta::new_readonly(gold_vault_pda().0, false),
             AccountMeta::new(gold_vault_sol_address(), false),
             AccountMeta::new_readonly(system_program::ID, false),
-            AccountMeta::new(RUSH_SOL_VAULT, false),
         ],
         data: PreBuyGold {
             amount: amount.to_le_bytes(),
