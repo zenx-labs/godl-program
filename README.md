@@ -46,7 +46,7 @@ GODL is a crypto mining protocol.
 - [`BuyAndStake`](program/src/stake_v2/buy_and_stake.rs) - Swaps the buyer's SOL through Jupiter on the direct Meteora DAMM v2 GODL market and locks the actual purchase in a fresh 90-day position. Only the buyer signs.
 - [`ClaimStakeGold`](program/src/gold/stake_gold.rs) - Collects earned XAUt0 for a wallet across its supplied positions and any accumulated balance from closed positions.
 - [`DepositV2`](program/src/stake_v2/deposit_v2.rs) - Deposits GODL into a stake_v2 position with optional lock multiplier.
-- [`WithdrawV2`](program/src/stake_v2/withdraw_v2.rs) - Withdraws unlocked GODL from a stake_v2 position. A position unlocks at the end of its lock and never sooner than 7 days (`MIN_STAKE_HOLD`) after its last deposit, top-up or merge. Clients should show `StakeV2::unlock_at`.
+- [`WithdrawV2`](program/src/stake_v2/withdraw_v2.rs) - Withdraws unlocked GODL from a stake_v2 position.
 - [`ClaimYieldV2`](program/src/stake_v2/claim_yield_v2.rs) - Claims accrued GODL rewards from a stake_v2 position.
 - [`CompoundYieldV2`](program/src/stake_v2/compound_yield_v2.rs) - Claims rewards and redeposits them into the same stake_v2 position.
 - [`SetStakeExecutorV2`](program/src/stake_v2/set_executor_v2.rs) - Updates the delegated executor for a stake_v2 position.
@@ -106,10 +106,6 @@ The program constructs the Jupiter route and uses the new stake as its swap auth
 The cost in compute units depends on how many bump attempts the buyer's position and token account addresses need. Send a compute limit of 400,000 with the instruction, as the CLI does.
 
 The 10× multiplier uses the existing square-root reward curve, giving about 3.162× base staking power for both GODL and XAUt0. Ordinary 90-day deposits keep their 3.342× multiplier. After 90 days the owner may withdraw and the remaining stake retains its multiplier. Earned GODL can compound into the same position. External top-ups and merges are disabled for these purchases.
-
-### Staking rewards and the minimum hold
-
-GODL from buybacks and XAUt0 from gold purchases are shared by staking weight at the moment they arrive. Every deposit, top-up and merge therefore starts a 7-day hold on the whole position, including positions with no lock, so new weight cannot arrive just before a distribution and leave straight after. Compounding earned GODL does not restart it.
 
 ### Winner fees
 

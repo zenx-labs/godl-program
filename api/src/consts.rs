@@ -175,10 +175,6 @@ pub const MAX_LOCK_DURATION: i64 = 2 * 365 * ONE_DAY;
 pub const MAX_STAKE_MULTIPLIER: u64 = 20;
 /// Fixed-point scale for stake multipliers
 pub const STAKE_MULTIPLIER_SCALE: u64 = 1_000_000_000;
-/// Shortest time a position stays in after a deposit, top-up or merge, whatever its lock.
-/// Rewards are shared by weight at the moment they arrive, so without this a deposit could
-/// enter just before a distribution and leave straight after.
-pub const MIN_STAKE_HOLD: i64 = 7 * ONE_DAY;
 
 /// Buy and Stake uses the same direct Jupiter RouteV2 market as SOL buybacks.
 pub const BUY_STAKE_DURATION: i64 = 90 * ONE_DAY;

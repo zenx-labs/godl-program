@@ -10,11 +10,7 @@
 //! legitimately interleave; run `cli verify-stake-weights` afterwards for the
 //! authoritative global check.
 //!
-//! Every deposit is held for `MIN_STAKE_HOLD`, so on a live chain the run stops after
-//! the merge and prints the id. Pass that id once the hold has passed to run the exit
-//! steps (withdraw, claim, close).
-//!
-//! Usage: cargo run -p cli --example dust_smoke -- <RPC_URL> <KEYPAIR_PATH> [EXIT_ID]
+//! Usage: cargo run -p cli --example dust_smoke -- <RPC_URL> <KEYPAIR_PATH>
 
 use godl_api::prelude::*;
 use solana_client::nonblocking::rpc_client::RpcClient;
@@ -166,14 +162,6 @@ async fn main() -> anyhow::Result<()> {
     let rpc = RpcClient::new_with_commitment(rpc_url, CommitmentConfig::confirmed());
     let me = payer.pubkey();
 
-    // Second pass: finish a run that stopped at the minimum hold.
-    if let Some(exit_id) = args.next() {
-        let id_a: u64 = exit_id.parse()?;
-        exit(&rpc, &payer, id_a).await?;
-        println!("dust_smoke: EXIT CHECKS PASSED");
-        return Ok(());
-    }
-
     // Collision-free ids from wall time; verify both PDAs are actually unused.
     let base = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
@@ -238,47 +226,6 @@ async fn main() -> anyhow::Result<()> {
     );
     soft_delta("merge B->A", t, total_staked(&rpc).await?, 0);
 
-    // The merge restarted the minimum hold. Inside it the exit must be refused.
-    let now = rpc.get_block_time(rpc.get_slot().await?).await?;
-    if now < sa.unlock_at() {
-        assert!(
-            send(&rpc, &payer, &[ix_withdraw_v2(me, id_a, sa.balance)])
-                .await
-                .is_err(),
-            "withdrawal inside the minimum hold must be refused"
-        );
-        println!(
-            "withdraw inside the minimum hold refused ✓ — rerun with id {id_a} after unix time {} to exit",
-            sa.unlock_at()
-        );
-        println!("dust_smoke: ENTRY CHECKS PASSED");
-        return Ok(());
-    }
-    exit(&rpc, &payer, id_a).await?;
-
-    // Round trip: every dust gram is back (>= covers claimed reward dust).
-    let wallet_after = godl_balance(&rpc, &me).await?;
-    assert!(
-        wallet_after >= wallet_before,
-        "wallet GODL must round-trip: {wallet_before} -> {wallet_after}"
-    );
-    println!(
-        "wallet GODL round trip: {} -> {} (+{} reward dust)",
-        wallet_before,
-        wallet_after,
-        wallet_after - wallet_before
-    );
-
-    println!("dust_smoke: ALL CHECKS PASSED");
-    Ok(())
-}
-
-/// Steps 5 to 7: withdraw everything from A, claim, close.
-async fn exit(rpc: &RpcClient, payer: &Keypair, id_a: u64) -> anyhow::Result<()> {
-    let me = payer.pubkey();
-    let stake_a = stake_v2_pda(me, id_a).0;
-    let sa = stake(rpc, stake_a).await?;
-
     // 5. Withdraw everything from A.
     let t = total_staked(&rpc).await?;
     let full = sa.balance;
@@ -300,5 +247,20 @@ async fn exit(rpc: &RpcClient, payer: &Keypair, id_a: u64) -> anyhow::Result<()>
         "vault must be closed"
     );
     println!("close A: stake + vault gone, rent recovered ✓");
+
+    // Round trip: every dust gram is back (>= covers claimed reward dust).
+    let wallet_after = godl_balance(&rpc, &me).await?;
+    assert!(
+        wallet_after >= wallet_before,
+        "wallet GODL must round-trip: {wallet_before} -> {wallet_after}"
+    );
+    println!(
+        "wallet GODL round trip: {} -> {} (+{} reward dust)",
+        wallet_before,
+        wallet_after,
+        wallet_after - wallet_before
+    );
+
+    println!("dust_smoke: ALL CHECKS PASSED");
     Ok(())
 }

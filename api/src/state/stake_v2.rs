@@ -99,13 +99,6 @@ impl StakeV2 {
             && self.multiplier == crate::consts::BUY_STAKE_MULTIPLIER
     }
 
-    /// Earliest withdrawal time: the end of the lock, and never sooner than the minimum
-    /// hold. Deposits, top-ups and merges all restart `created_at`.
-    pub fn unlock_at(&self) -> i64 {
-        self.created_at
-            .saturating_add(self.lock_duration.max(crate::consts::MIN_STAKE_HOLD))
-    }
-
     /// The multiplier actually applied to reward weight, per this account's
     /// weight version.
     pub fn effective_multiplier(&self) -> u64 {

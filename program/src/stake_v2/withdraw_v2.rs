@@ -38,9 +38,9 @@ pub fn process_withdraw_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Program
     stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
 
-    // Check if the stake is locked, or still inside the minimum hold.
-    let unlock_at = stake.unlock_at();
+    let unlock_at = stake.created_at.saturating_add(stake.lock_duration.max(0));
 
+    // Check if the stake is locked.
     if clock.unix_timestamp < unlock_at {
         return Err(GodlError::StakeLocked.into());
     }

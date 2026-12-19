@@ -377,10 +377,6 @@ async fn stake_creation_top_up_migration_merge_and_compounding_settle_old_weight
     assert_eq!(migrated.stake_gold_accrued(), 4 * STAKE_XAUT_SCALE);
     vault.stake_factor = (2 * STAKE_FACTOR_SCALE / GODL as u128).to_le_bytes();
     ctx.set_account(&gold_vault_pda().0, &pod_account(&vault).into());
-    // The top-up and the merge restarted the minimum hold.
-    let mut clock: Clock = ctx.banks_client.get_sysvar().await.unwrap();
-    clock.unix_timestamp += MIN_STAKE_HOLD;
-    ctx.set_sysvar(&clock);
     send(&mut ctx, &[&user], &[ix_withdraw_v2(u, 1, GODL)])
         .await
         .unwrap();

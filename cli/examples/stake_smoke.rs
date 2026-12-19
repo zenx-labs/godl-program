@@ -3,8 +3,6 @@
 //! Runs a small op storm with the provided keypair as the staker — deposit
 //! (must be born weight version 1), migrate idempotency, withdraw, claim —
 //! asserting the exact expected `treasury.total_staked` delta after each op.
-//! The withdrawal is expected to be refused while the deposit is inside
-//! `MIN_STAKE_HOLD`.
 //!
 //! Built for the §5.3 surfpool rehearsal (fund the keypair's GODL ATA with
 //! `surfnet_setTokenAccount` first) and reusable as the §5.4 post-deploy
@@ -168,25 +166,10 @@ async fn main() -> anyhow::Result<()> {
     assert_eq!(t2, t3, "migrate on v1 stake must not move total_staked");
     println!("migrate idempotency on fresh stake ✓");
 
-    // A fresh deposit is held for MIN_STAKE_HOLD whatever its lock, so on a live chain
-    // the withdrawal must be refused. It only goes through once the hold has passed.
-    let now = rpc.get_block_time(rpc.get_slot().await?).await?;
-    let t4 = if now < sa.unlock_at() {
-        assert!(
-            send(&rpc, &payer, &[ix_withdraw_v2(me, id_a, 50 * GODL)])
-                .await
-                .is_err(),
-            "withdrawal inside the minimum hold must be refused"
-        );
-        println!("withdraw inside the minimum hold refused ✓");
-        t3
-    } else {
-        send(&rpc, &payer, &[ix_withdraw_v2(me, id_a, 50 * GODL)]).await?;
-        let t4 = total_staked(&rpc).await?;
-        assert_eq!(t3 - t4, 50 * GODL);
-        println!("withdraw: weight delta exact ✓");
-        t4
-    };
+    send(&rpc, &payer, &[ix_withdraw_v2(me, id_a, 50 * GODL)]).await?;
+    let t4 = total_staked(&rpc).await?;
+    assert_eq!(t3 - t4, 50 * GODL);
+    println!("withdraw: weight delta exact ✓");
 
     // Claim with READONLY treasury meta — guards the §2.3 claim-path decision.
     send(&rpc, &payer, &[ix_claim_yield_v2(me, id_a, u64::MAX)]).await?;
