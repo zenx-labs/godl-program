@@ -66,6 +66,7 @@ pub fn process_instruction(
 
         // Stake V2
         GodlInstruction::DepositV2 => process_deposit_v2(accounts, data)?,
+        GodlInstruction::BuyAndStake => process_buy_and_stake(accounts, data)?,
         GodlInstruction::WithdrawV2 => process_withdraw_v2(accounts, data)?,
         GodlInstruction::ClaimYieldV2 => process_claim_yield_v2(accounts, data)?,
         GodlInstruction::CompoundYieldV2 => process_compound_yield_v2(accounts, data)?,
@@ -92,6 +93,7 @@ pub fn process_instruction(
             process_set_motherlode_denominator(accounts, data)?
         }
         GodlInstruction::SetGodlPerRound => process_set_godl_per_round(accounts, data)?,
+        GodlInstruction::SetRoundEmissions => process_set_round_emissions(accounts, data)?,
         GodlInstruction::UpdateProtocolConfig => process_update_protocol_config(accounts, data)?,
         GodlInstruction::WithdrawVault => process_withdraw_vault(accounts, data)?,
         GodlInstruction::InitializeSolMotherlode => {
@@ -107,6 +109,8 @@ pub fn process_instruction(
         GodlInstruction::PreBuyGold => process_pre_buy_gold(accounts, data)?,
         GodlInstruction::BuyGold => process_buy_gold(accounts, data)?,
         GodlInstruction::DepositGold => process_deposit_gold(accounts, data)?,
+        GodlInstruction::ScheduleStakeGold => process_schedule_stake_gold(accounts, data)?,
+        GodlInstruction::ClaimStakeGold => process_claim_stake_gold(accounts, data)?,
         GodlInstruction::ClaimGold => process_claim_gold(accounts, data)?,
 
         // OTC

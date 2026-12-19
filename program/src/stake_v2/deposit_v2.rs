@@ -26,7 +26,7 @@ pub fn process_deposit_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramR
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, sender_info, stake_info, stake_tokens_info, treasury_info, executor_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, sender_info, stake_info, stake_tokens_info, treasury_info, executor_info, system_program, token_program, associated_token_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -90,6 +90,7 @@ pub fn process_deposit_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramR
     stake.buffer = [0; 30];
 
     // Settle rewards with the current multiplier before any changes.
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.update_rewards(treasury)?;
 
     // Create stake tokens account.

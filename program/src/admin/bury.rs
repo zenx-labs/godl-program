@@ -127,15 +127,10 @@ pub fn process_bury(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult 
     );
 
     // Share some GODL with stakers.
-    let mut shared_amount = 0;
-    if treasury.total_staked > 0 {
-        shared_amount = (total_godl * STAKERS_BPS) / DENOMINATOR_BPS; // Share 4% with stakers
-        treasury.stake_rewards_factor +=
-            Numeric::from_fraction(shared_amount, treasury.total_staked);
-    }
+    let shared_amount = treasury.distribute_buyback(total_godl);
 
     // Share some GODL with admin.
-    let admin_amount = (total_godl * ADMIN_BPS) / DENOMINATOR_BPS; // Share 3% with admin
+    let admin_amount = fee_floor(total_godl, ADMIN_BPS);
     if admin_amount > 0 {
         transfer_signed(
             treasury_info,

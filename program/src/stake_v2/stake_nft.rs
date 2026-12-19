@@ -8,7 +8,7 @@ pub fn process_stake_nft(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     let args = StakeNft::try_from_bytes(data)?;
     let id = u64::from_le_bytes(args.id);
 
-    let [signer_info, asset_info, collection_info, stake_info, treasury_info, mpl_core_program, system_program] =
+    let [signer_info, asset_info, collection_info, stake_info, treasury_info, mpl_core_program, system_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -31,6 +31,7 @@ pub fn process_stake_nft(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRe
     let treasury = treasury_info.as_account_mut::<Treasury>(&godl_api::ID)?;
 
     // Auto-migrate to the sqrt weight curve on touch (no-op once version 1).
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
 
     stake.stake_nft(treasury)?;

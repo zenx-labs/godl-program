@@ -16,7 +16,7 @@ use steel::*;
 pub fn process_reconcile_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult {
     ReconcileStakeV2::try_from_bytes(data)?;
 
-    let [signer_info, config_info, stake_info, stake_tokens_info, mint_info, treasury_info] =
+    let [signer_info, config_info, stake_info, stake_tokens_info, mint_info, treasury_info, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -64,6 +64,7 @@ pub fn process_reconcile_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> 
     let clock = Clock::get()?;
     let phantom_amount = stake.balance.saturating_sub(vault_balance);
     let before = stake.balance;
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.withdraw(phantom_amount, &clock, treasury)?;
 
     sol_log(

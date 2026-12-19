@@ -18,7 +18,7 @@ pub fn process_close_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Prog
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, treasury_tokens_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, treasury_tokens_info, system_program, token_program, associated_token_program, wallet_gold_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -60,6 +60,13 @@ pub fn process_close_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Prog
     let residual = stake_tokens_info
         .as_associated_token_account(stake_info.key, mint_info.key)?
         .amount();
+
+    // A withdrawn position has zero weight. Preserve even fractional gold
+    // earned before the withdrawal, without charging rent for an empty carry.
+    if stake.stake_gold_accrued() > 0 {
+        crate::gold::wallet_gold(wallet_gold_info, signer_info, system_program)?
+            .credit(stake.take_stake_gold())?;
+    }
 
     // Settle and take all pending rewards.
     let rewards = stake.claim(u64::MAX, &clock, treasury)?;

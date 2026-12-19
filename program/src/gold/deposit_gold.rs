@@ -24,10 +24,13 @@ pub fn process_deposit_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> Progra
     };
     signer_info.is_signer()?;
     board_info.as_account_mut::<Board>(&godl_api::ID)?;
-    config_info
+    let config = config_info
+        .has_seeds(&[CONFIG], &godl_api::ID)?
         .as_account::<Config>(&godl_api::ID)?
         .assert(|c| c.bury_authority == *signer_info.key)?;
-    let treasury = treasury_info.as_account::<Treasury>(&godl_api::ID)?;
+    let treasury = treasury_info
+        .has_seeds(&[TREASURY], &godl_api::ID)?
+        .as_account::<Treasury>(&godl_api::ID)?;
     let gold_vault = gold_vault_info
         .is_writable()?
         .has_seeds(&[GOLD_VAULT], &godl_api::ID)?
@@ -56,7 +59,11 @@ pub fn process_deposit_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> Progra
     )?;
 
     // Distribute to unrefined GODL holders.
-    let distributed = gold_vault.distribute(amount, treasury.total_unclaimed)?;
+    let distributed = gold_vault.distribute_miners(
+        amount,
+        treasury.total_unclaimed,
+        config.pending_stake_xaut,
+    )?;
     sol_log(
         &format!(
             "Deposited {} XAUt0, distributed {} across {} unrefined GODL",

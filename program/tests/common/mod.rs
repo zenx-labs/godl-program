@@ -17,6 +17,7 @@ use solana_sdk::{
     instruction::InstructionError,
     program_option::COption,
     program_pack::Pack,
+    rent::Rent,
     signature::{Keypair, Signer},
     transaction::{Transaction, TransactionError},
 };
@@ -59,6 +60,56 @@ pub fn token_account(owner: &Pubkey, amount: u64) -> Account {
     .pack_into_slice(&mut data);
     Account {
         lamports: 10_000_000_000,
+        data,
+        owner: spl_token::ID,
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+pub fn spl_mint(decimals: u8) -> Account {
+    let mut data = vec![0u8; spl_token::state::Mint::LEN];
+    spl_token::state::Mint {
+        mint_authority: COption::None,
+        supply: 0,
+        decimals,
+        is_initialized: true,
+        freeze_authority: COption::None,
+    }
+    .pack_into_slice(&mut data);
+    Account {
+        lamports: 10_000_000_000,
+        data,
+        owner: spl_token::ID,
+        executable: false,
+        rent_epoch: 0,
+    }
+}
+
+pub fn spl_token_account(mint: Pubkey, owner: &Pubkey, amount: u64, native: bool) -> Account {
+    let rent = Rent::default().minimum_balance(spl_token::state::Account::LEN);
+    let mut data = vec![0u8; spl_token::state::Account::LEN];
+    spl_token::state::Account {
+        mint,
+        owner: *owner,
+        amount,
+        delegate: COption::None,
+        state: spl_token::state::AccountState::Initialized,
+        is_native: if native {
+            COption::Some(rent)
+        } else {
+            COption::None
+        },
+        delegated_amount: 0,
+        close_authority: COption::None,
+    }
+    .pack_into_slice(&mut data);
+    Account {
+        lamports: if native {
+            rent + amount
+        } else {
+            10_000_000_000
+        },
         data,
         owner: spl_token::ID,
         executable: false,
@@ -244,6 +295,7 @@ impl EnvBuilder {
         config.fee_collector = self.admin;
         pt.add_account(config_pda().0, pod_account(&config));
         pt.add_account(board_pda().0, pod_account(&Board::zeroed()));
+        pt.add_account(gold_vault_pda().0, pod_account(&GoldVault::zeroed()));
 
         // v1 weight is identically the balance (the sqrt curve's 1x fixpoint).
         let total: u128 = self
@@ -471,6 +523,7 @@ pub fn ix_deposit_v2(signer: Pubkey, id: u64, amount: u64, lock_duration: i64) -
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: godl_api::instruction::DepositV2 {
             id: id.to_le_bytes(),
@@ -495,6 +548,7 @@ pub fn ix_withdraw_v2(signer: Pubkey, id: u64, amount: u64) -> Instruction {
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: godl_api::instruction::WithdrawV2 {
             id: id.to_le_bytes(),

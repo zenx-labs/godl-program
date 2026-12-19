@@ -209,6 +209,7 @@ pub fn process_execute_otc_trade(accounts: &[AccountInfo<'_>], data: &[u8]) -> P
     // New stakes are born on the sqrt weight curve.
     stake.weight_version = 1;
     stake.buffer = [0; 30];
+    stake.sync_stake_gold(gold_vault)?;
 
     // Settle rewards before any balance change.
     stake.update_rewards(treasury)?;

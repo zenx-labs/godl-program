@@ -1,5 +1,5 @@
 //! Gold rewards commands: SOL accumulated in the sol motherlode is swapped
-//! into XAUt0 and distributed to unrefined GODL holders.
+//! into XAUt0 and distributed to unrefined GODL holders and weighted stakes.
 //!
 //! Rollout order matters: `initialize-gold-vault`, then
 //! `create-miner-extended-all`, then `audit-unclaimed` (and
@@ -78,6 +78,24 @@ pub async fn gold_info(rpc: &RpcClient, authority: Option<Pubkey>) -> Result<()>
         xaut_balance,
         &sol_motherlode,
         sol_motherlode_lamports,
+    );
+    let config = crate::rpc::get_config(rpc).await?;
+    println!("  stake_gold_round: {}", gold_vault.stake_gold_round);
+    println!(
+        "  staker SOL in motherlode (lamports): {}",
+        config.stake_gold_lamports
+    );
+    println!(
+        "  staged staker SOL (lamports): {}",
+        config.staged_stake_lamports
+    );
+    println!(
+        "  pending staker XAUt0 (base units): {}",
+        config.pending_stake_xaut
+    );
+    println!(
+        "  staker outstanding (base units): {}",
+        gold_vault.stake_outstanding
     );
     let owed = gold_vault
         .total_xaut_distributed
@@ -422,6 +440,9 @@ async fn execute_buy_gold(
         );
     }
     let _ = get_board(rpc).await?;
+    if crate::rpc::get_config(rpc).await?.stake_gold_round != 0 {
+        super::verify_stake_weights(rpc).await?;
+    }
 
     // `buy_gold` asserts the vault's WSOL account is fully consumed, so the route has to be
     // quoted for everything that will be in it after `pre_buy_gold` + sync: the requested
@@ -478,5 +499,23 @@ async fn execute_buy_gold(
         "Bought gold with {} SOL from the sol motherlode",
         quote_amount as f64 / LAMPORTS_PER_SOL as f64
     );
+    Ok(())
+}
+
+pub async fn schedule_stake_gold(rpc: &RpcClient, payer: &Keypair, first_round: u64) -> Result<()> {
+    super::stake_weight::verify_initial_stake_gold(rpc).await?;
+    let ix = godl_api::sdk::schedule_stake_gold(payer.pubkey(), first_round);
+    submit_transaction(rpc, payer, &[ix]).await?;
+    Ok(())
+}
+
+pub async fn claim_stake_gold(
+    rpc: &RpcClient,
+    payer: &Keypair,
+    legacy: bool,
+    ids: &[u64],
+) -> Result<()> {
+    let ix = godl_api::sdk::claim_stake_gold(payer.pubkey(), legacy, ids);
+    submit_transaction(rpc, payer, &[ix]).await?;
     Ok(())
 }

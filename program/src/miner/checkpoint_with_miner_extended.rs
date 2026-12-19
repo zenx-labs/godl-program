@@ -106,14 +106,14 @@ pub fn process_checkpoint_with_miner_extended(
 
             // Calculate SOL rewards.
             let original_deployment = miner.deployed[winning_square];
-            let fee_bps = ADMIN_FEE_BPS
-                .checked_add(SOL_MOTHERLODE_BPS)
-                .ok_or(ProgramError::InvalidInstructionData)?;
-            let fee = original_deployment
-                .checked_mul(fee_bps)
-                .ok_or(ProgramError::InvalidInstructionData)?
-                / DENOMINATOR_BPS;
-            let fee = fee.max(1);
+            let fee = winner_fee(
+                original_deployment,
+                miner.cumulative[winning_square],
+                round
+                    .total_deployed
+                    .saturating_sub(round.deployed[winning_square]),
+                motherlode_bps(round.id, gold_vault.stake_gold_round),
+            )?;
             rewards_sol = original_deployment
                 .checked_sub(fee)
                 .ok_or(ProgramError::InvalidInstructionData)?;

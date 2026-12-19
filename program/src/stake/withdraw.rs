@@ -11,7 +11,7 @@ pub fn process_withdraw(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRes
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program, gold_vault_info, wallet_gold_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -53,7 +53,11 @@ pub fn process_withdraw(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRes
         recipient_info.as_associated_token_account(&signer_info.key, &mint_info.key)?;
     }
 
-    // Deposit into stake account.
+    let vault = crate::gold::stake_gold_vault(gold_vault_info)?;
+    if vault.stake_factor != [0; 16] && stake.balance > 0 {
+        crate::gold::wallet_gold(wallet_gold_info, signer_info, system_program)?
+            .sync_legacy(vault, stake.balance)?;
+    }
     let amount = stake.withdraw(amount, &clock, treasury);
 
     // Transfer GODL to recipient.

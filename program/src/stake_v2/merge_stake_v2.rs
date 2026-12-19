@@ -29,7 +29,7 @@ pub fn process_merge_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Prog
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, target_stake_info, target_tokens_info, source_stake_info, source_tokens_info, treasury_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, target_stake_info, target_tokens_info, source_stake_info, source_tokens_info, treasury_info, system_program, token_program, associated_token_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -78,6 +78,9 @@ pub fn process_merge_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Prog
 
     // A staked NFT is owned by its stake PDA (closing the source would strand
     // it) and its boost must not double-count through a merge; unstake first.
+    if target.is_buy_and_stake() || source.is_buy_and_stake() {
+        return Err(GodlError::BuyStakeRestricted.into());
+    }
     if target.is_nft_staked != 0 || source.is_nft_staked != 0 {
         return Err(GodlError::NftAlreadyStaked.into());
     }
@@ -94,6 +97,10 @@ pub fn process_merge_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Prog
 
     // Auto-migrate both to the sqrt weight curve, then settle both at their
     // CURRENT weights before any balance/multiplier change.
+    let vault = crate::gold::stake_gold_vault(gold_vault_info)?;
+    target.sync_stake_gold(vault)?;
+    source.sync_stake_gold(vault)?;
+    target.add_stake_gold(source.take_stake_gold())?;
     target.migrate_weight(treasury)?;
     source.migrate_weight(treasury)?;
     target.update_rewards(treasury)?;

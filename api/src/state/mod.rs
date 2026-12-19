@@ -13,6 +13,7 @@ mod referrer;
 mod round;
 mod sol_motherlode;
 mod stake;
+mod stake_gold;
 mod stake_v2;
 mod treasury;
 
@@ -31,6 +32,7 @@ pub use referrer::*;
 pub use round::*;
 pub use sol_motherlode::*;
 pub use stake::*;
+pub use stake_gold::*;
 pub use stake_v2::*;
 pub use treasury::*;
 
@@ -60,6 +62,7 @@ pub enum GodlAccount {
     OtcUser = 119,
     GoldVault = 120,
     MinerExtended = 121,
+    StakeGold = 122,
 }
 
 #[repr(u8)]

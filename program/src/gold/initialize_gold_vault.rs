@@ -39,7 +39,10 @@ pub fn process_initialize_gold_vault(accounts: &[AccountInfo<'_>], _data: &[u8])
     gold_vault.total_xaut_distributed = 0;
     gold_vault.total_xaut_claimed = 0;
     gold_vault.total_sol_swapped = 0;
-    gold_vault.buffer = [0; 32];
+    gold_vault.stake_factor = [0; 16];
+    gold_vault.stake_gold_round = 0;
+    gold_vault.stake_split_carry = 0;
+    gold_vault.stake_outstanding = 0;
 
     // Create the vault's token accounts (swap input and swap output / claim source).
     for (token_account_info, mint_info) in [

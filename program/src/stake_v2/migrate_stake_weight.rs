@@ -15,7 +15,7 @@ use steel::*;
 pub fn process_migrate_stake_weight(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult {
     MigrateStakeWeight::try_from_bytes(data)?;
 
-    let [signer_info, stake_info, treasury_info] = accounts else {
+    let [signer_info, stake_info, treasury_info, gold_vault_info] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     signer_info.is_signer()?;
@@ -33,6 +33,7 @@ pub fn process_migrate_stake_weight(accounts: &[AccountInfo<'_>], data: &[u8]) -
     }
 
     let prev_units = stake.weighted_units()?;
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
     let new_units = stake.weighted_units()?;
 

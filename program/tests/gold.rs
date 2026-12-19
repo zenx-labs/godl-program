@@ -19,13 +19,10 @@ use solana_program::{
 };
 use solana_program_test::{processor, ProgramTestContext};
 use solana_sdk::{
-    account::Account,
     instruction::AccountMeta,
     native_token::LAMPORTS_PER_SOL,
-    program_option::COption,
     program_pack::Pack,
     pubkey::Pubkey,
-    rent::Rent,
     signature::{Keypair, Signer},
 };
 use spl_associated_token_account::get_associated_token_address;
@@ -39,56 +36,6 @@ const MOCK_SWAP_ID: Pubkey = Pubkey::new_from_array([7u8; 32]);
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
-
-fn spl_mint(decimals: u8) -> Account {
-    let mut data = vec![0u8; spl_token::state::Mint::LEN];
-    spl_token::state::Mint {
-        mint_authority: COption::None,
-        supply: 0,
-        decimals,
-        is_initialized: true,
-        freeze_authority: COption::None,
-    }
-    .pack_into_slice(&mut data);
-    Account {
-        lamports: 10_000_000_000,
-        data,
-        owner: spl_token::ID,
-        executable: false,
-        rent_epoch: 0,
-    }
-}
-
-fn spl_token_account(mint: Pubkey, owner: &Pubkey, amount: u64, native: bool) -> Account {
-    let rent = Rent::default().minimum_balance(spl_token::state::Account::LEN);
-    let mut data = vec![0u8; spl_token::state::Account::LEN];
-    spl_token::state::Account {
-        mint,
-        owner: *owner,
-        amount,
-        delegate: COption::None,
-        state: spl_token::state::AccountState::Initialized,
-        is_native: if native {
-            COption::Some(rent)
-        } else {
-            COption::None
-        },
-        delegated_amount: 0,
-        close_authority: COption::None,
-    }
-    .pack_into_slice(&mut data);
-    Account {
-        lamports: if native {
-            rent + amount
-        } else {
-            10_000_000_000
-        },
-        data,
-        owner: spl_token::ID,
-        executable: false,
-        rent_epoch: 0,
-    }
-}
 
 fn xaut_ata(owner: &Pubkey) -> Pubkey {
     get_associated_token_address(owner, &XAUT_MINT)
@@ -133,8 +80,7 @@ fn pool_authority() -> (Pubkey, u8) {
     Pubkey::find_program_address(&[b"pool"], &MOCK_SWAP_ID)
 }
 
-/// Mock swap program: drains the taker's WSOL into the pool and pays out
-/// `xaut_out` (instruction data, u64 LE) from the pool's XAUt0 account.
+/// Swap the taker's WSOL for the specified XAUt0 or GODL output.
 fn mock_swap(_program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
     // Trailing accounts (the swap program's own account, like Jupiter's `program`) are ignored.
     let [taker, taker_sol, taker_xaut, pool_sol, pool_xaut, pool_auth, token_program, ..] =
@@ -179,6 +125,99 @@ fn mock_swap(_program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Pro
         &[&[b"pool", &[bump]]],
     )?;
     Ok(())
+}
+
+#[tokio::test]
+async fn buybacks_share_ten_percent_by_weight_for_swap_and_manual_routes() {
+    let admin = Keypair::new();
+    let alice = Keypair::new();
+    let bob = Keypair::new();
+    let mut config = round_config(admin.pubkey(), Pubkey::new_unique());
+    config.swap_program = MOCK_SWAP_ID;
+    let treasury = treasury_pda().0;
+    let treasury_tokens = treasury_tokens_address(treasury);
+    let wsol = get_associated_token_address(&treasury, &SOL_MINT);
+    let chest = get_associated_token_address(&CHEST_ADDRESS, &MINT_ADDRESS);
+    let pool_sol = Pubkey::new_unique();
+    let pool_godl = Pubkey::new_unique();
+    let pool = pool_authority().0;
+    let purchase = 1_000 * GODL;
+    let mut ctx = EnvBuilder::new(admin.pubkey())
+        .stake(spec(alice.pubkey(), 1, 3 * GODL, SCALE, false, 1))
+        .stake(spec(bob.pubkey(), 1, GODL, 4 * SCALE, false, 1))
+        .account(config_pda().0, pod_account(&config))
+        .account(SOL_MINT, spl_mint(9))
+        .account(chest, token_account(&CHEST_ADDRESS, 0))
+        .account(
+            wsol,
+            spl_token_account(SOL_MINT, &treasury, LAMPORTS_PER_SOL, true),
+        )
+        .account(pool_sol, spl_token_account(SOL_MINT, &pool, 0, true))
+        .account(pool_godl, token_account(&pool, purchase))
+        .start_with(|pt| {
+            pt.add_builtin_program("mock_swap", MOCK_SWAP_ID, builtin(processor!(mock_swap)));
+        })
+        .await;
+    let swap_accounts = [
+        AccountMeta::new(treasury, false),
+        AccountMeta::new(wsol, false),
+        AccountMeta::new(treasury_tokens, false),
+        AccountMeta::new(pool_sol, false),
+        AccountMeta::new(pool_godl, false),
+        AccountMeta::new_readonly(pool, false),
+        AccountMeta::new_readonly(spl_token::ID, false),
+        AccountMeta::new_readonly(MOCK_SWAP_ID, false),
+    ];
+    let before = token_balance(&mut ctx, treasury_tokens).await;
+    let swap = godl_api::sdk::bury(
+        admin.pubkey(),
+        &swap_accounts,
+        &purchase.to_le_bytes(),
+        true,
+    );
+    send(&mut ctx, &[&admin], &[swap]).await.unwrap();
+    assert_eq!(token_balance(&mut ctx, chest).await, 900 * GODL);
+    assert_eq!(
+        token_balance(&mut ctx, treasury_tokens).await,
+        before + 100 * GODL
+    );
+    let after_swap: Treasury = get(&mut ctx, treasury).await;
+    assert_eq!(after_swap.stake_rewards_factor, Numeric::from_u64(20));
+    let manual = godl_api::sdk::bury_tokens(admin.pubkey(), purchase, false);
+    send(&mut ctx, &[&admin], &[manual]).await.unwrap();
+    let mint = ctx
+        .banks_client
+        .get_account(MINT_ADDRESS)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        spl_token::state::Mint::unpack(&mint.data).unwrap().supply,
+        (2_000_000 - 900) * GODL
+    );
+    let after_manual: Treasury = get(&mut ctx, treasury).await;
+    assert_eq!(after_manual.stake_rewards_factor, Numeric::from_u64(40));
+    for (user, amount) in [(&alice, 120 * GODL), (&bob, 80 * GODL)] {
+        let claim = ix_claim_yield_v2(user.pubkey(), 1, u64::MAX, true);
+        send(&mut ctx, &[user], &[claim]).await.unwrap();
+        let ata = get_associated_token_address(&user.pubkey(), &MINT_ADDRESS);
+        assert_eq!(token_balance(&mut ctx, ata).await, amount);
+    }
+    assert_eq!(
+        token_balance(&mut ctx, treasury_tokens).await,
+        before - purchase
+    );
+}
+
+#[test]
+fn buybacks_round_down_and_leave_the_full_amount_when_no_one_stakes() {
+    let mut treasury = Treasury::zeroed();
+    assert_eq!(treasury.distribute_buyback(1_000 * GODL), 0);
+    assert_eq!(treasury.stake_rewards_factor, Numeric::ZERO);
+    treasury.total_staked = GODL;
+    for amount in [0, 1, 9, 10, 11, 999 * GODL + 9, MAX_SUPPLY, u64::MAX] {
+        assert_eq!(treasury.distribute_buyback(amount), amount / 10);
+    }
 }
 
 /// Environment with the gold vault initialized, an XAUt0 mint, `admin` holding
@@ -982,4 +1021,263 @@ async fn deploy_with_miner_extended_creates_extended_account_and_legacy_deploy_e
     );
     let ext_again: MinerExtended = get(&mut ctx, miner_extended_pda(b.pubkey()).0).await;
     assert_eq!(ext_again, ext);
+}
+
+#[tokio::test]
+async fn scheduled_reset_swap_weighted_claim_and_exit() {
+    let admin = Keypair::new();
+    let alice = Keypair::new();
+    let bob = Keypair::new();
+    let miner = Keypair::new();
+    let (a, b, m) = (alice.pubkey(), bob.pubkey(), miner.pubkey());
+    let var = Pubkey::new_unique();
+    let mut config = round_config(admin.pubkey(), var);
+    config.swap_program = MOCK_SWAP_ID;
+    let vault = gold_vault_pda().0;
+    let (pool_auth, _) = pool_authority();
+    let pool_sol = Pubkey::new_unique();
+    let pool_xaut = Pubkey::new_unique();
+    let mut round = Round::zeroed();
+    round.id = 1;
+    round.deployed[0] = 100 * LAMPORTS_PER_SOL;
+    round.total_deployed = round.deployed[0];
+    round.count[0] = 1;
+    let mut round_account = pod_account(&round);
+    round_account.lamports += round.total_deployed;
+    let mut rng = [0; 32];
+    rng[0] = 3;
+    let mut ctx = gold_env(&admin, &[(m, 100 * GODL)])
+        .stake(spec(a, 1, GODL, 4 * SCALE, false, 1))
+        .stake(spec(b, 1, GODL, SCALE, true, 1))
+        .stake(spec(b, 2, 9 * GODL / 10, SCALE, false, 1))
+        .stake_v1(a, GODL, 0)
+        .account(config_pda().0, pod_account(&config))
+        .account(round_pda(1).0, round_account)
+        .account(RUSH_SOL_VAULT, system_account(LAMPORTS_PER_SOL))
+        .account(var, entropy_var_account(board_pda().0, rng))
+        .account(
+            sol_motherlode_pda().0,
+            pod_account(&SolMotherlode::zeroed()),
+        )
+        .account(SOL_MINT, spl_mint(9))
+        .account(
+            gold_vault_sol_address(),
+            spl_token_account(SOL_MINT, &vault, 0, true),
+        )
+        .account(pool_sol, spl_token_account(SOL_MINT, &pool_auth, 0, true))
+        .account(
+            pool_xaut,
+            spl_token_account(XAUT_MINT, &pool_auth, 10 * XAUT, false),
+        )
+        .start_with(|pt| {
+            pt.add_builtin_program("mock_swap", MOCK_SWAP_ID, builtin(processor!(mock_swap)));
+            pt.add_builtin_program(
+                "mock_entropy",
+                entropy_api::ID,
+                builtin(processor!(mock_entropy)),
+            );
+        })
+        .await;
+    let schedule = |signer, first| godl_api::sdk::schedule_stake_gold(signer, first);
+    set_time(&mut ctx, LEGACY_INSTRUCTION_EXPIRY_TS - 1).await;
+    assert!(send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), 1)])
+        .await
+        .is_err());
+    set_time(&mut ctx, LEGACY_INSTRUCTION_EXPIRY_TS).await;
+    assert!(send(
+        &mut ctx,
+        &[&admin],
+        &[schedule(admin.pubkey(), u32::MAX as u64 + 1)]
+    )
+    .await
+    .is_err());
+    assert!(send(&mut ctx, &[&alice], &[schedule(a, 1)]).await.is_err());
+    assert!(send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), 0)])
+        .await
+        .is_err());
+    send(
+        &mut ctx,
+        &[&admin],
+        &[
+            godl_api::sdk::set_round_emissions(admin.pubkey()),
+            schedule(admin.pubkey(), 1),
+            ix_create_ext(&admin, m),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), 2)])
+        .await
+        .is_err());
+
+    let mut board = Board::zeroed();
+    board.round_id = 1;
+    board.end_slot = 1000;
+    ctx.set_account(&board_pda().0, &pod_account(&board).into());
+
+    ctx.warp_to_slot(1000 + INTERMISSION_SLOTS).unwrap();
+    set_time(&mut ctx, LEGACY_INSTRUCTION_EXPIRY_TS).await;
+    let reset = godl_api::sdk::reset_permissionless(a, admin.pubkey(), 1, Pubkey::default(), var);
+    send(&mut ctx, &[&alice], &[reset]).await.unwrap();
+    let ml: SolMotherlode = get(&mut ctx, sol_motherlode_pda().0).await;
+    let cfg: Config = get(&mut ctx, config_pda().0).await;
+    assert_eq!(cfg.stake_gold_round, 1);
+    assert_eq!(cfg.round_emissions(0).unwrap(), (5 * GODL, 3 * GODL));
+    assert_eq!(
+        (ml.amount, cfg.stake_gold_lamports),
+        (1_200_000_000, 200_000_000)
+    );
+    let swap_accounts = [
+        AccountMeta::new(vault, false),
+        AccountMeta::new(gold_vault_sol_address(), false),
+        AccountMeta::new(gold_vault_xaut_address(), false),
+        AccountMeta::new(pool_sol, false),
+        AccountMeta::new(pool_xaut, false),
+        AccountMeta::new_readonly(pool_auth, false),
+        AccountMeta::new_readonly(spl_token::ID, false),
+        AccountMeta::new_readonly(MOCK_SWAP_ID, false),
+    ];
+    let buy = |min| {
+        [
+            godl_api::sdk::pre_buy_gold(admin.pubkey(), ml.amount),
+            godl_api::sdk::buy_gold(
+                admin.pubkey(),
+                min,
+                &swap_accounts,
+                &600_000u64.to_le_bytes(),
+            ),
+        ]
+    };
+    assert!(send(&mut ctx, &[&admin], &buy(600_001)).await.is_err());
+    let after_fail: Config = get(&mut ctx, config_pda().0).await;
+    assert_eq!(cfg, after_fail);
+    send(&mut ctx, &[&admin], &buy(600_000)).await.unwrap();
+    let state: GoldVault = get(&mut ctx, vault).await;
+    assert_eq!(
+        (state.total_xaut_distributed, state.stake_outstanding),
+        (600_000, 100_000)
+    );
+    let cfg: Config = get(&mut ctx, config_pda().0).await;
+    assert_eq!((cfg.stake_gold_lamports, cfg.staged_stake_lamports), (0, 0));
+    send(&mut ctx, &[&miner], &[ix_claim_gold(&miner)])
+        .await
+        .unwrap();
+    assert_dust(claimable_xaut(&mut ctx, &m).await, 500_000, 1);
+
+    let claim_a = || godl_api::sdk::claim_stake_gold(a, true, &[1]);
+    let mut other_stake = claim_a();
+    other_stake.accounts.last_mut().unwrap().pubkey = stake_v2_pda(b, 1).0;
+    let mut wrong_recipient = claim_a();
+    wrong_recipient.accounts[4].pubkey = xaut_ata(&m);
+    let mut wrong_wallet = claim_a();
+    wrong_wallet.accounts[1].pubkey = stake_gold_pda(b).0;
+    for ix in [
+        other_stake,
+        wrong_recipient,
+        wrong_wallet,
+        godl_api::sdk::claim_stake_gold(a, false, &[1, 1]),
+    ] {
+        assert!(send(&mut ctx, &[&alice], &[ix]).await.is_err());
+    }
+    assert!(!account_exists(&mut ctx, stake_gold_pda(a).0).await);
+    // Alice exits both stakes before claiming. The wallet carry survives closing.
+    send(
+        &mut ctx,
+        &[&alice],
+        &[
+            godl_api::sdk::withdraw(a, GODL),
+            ix_withdraw_v2(a, 1, GODL),
+            godl_api::sdk::close_stake_v2(a, 1),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(!account_exists(&mut ctx, stake_v2_pda(a, 1).0).await);
+    let claim_closed = || godl_api::sdk::claim_stake_gold(a, false, &[]);
+    send(&mut ctx, &[&alice], &[claim_closed()]).await.unwrap();
+    send(&mut ctx, &[&alice], &[claim_closed()]).await.unwrap();
+    assert_eq!(claimable_xaut(&mut ctx, &a).await, 60_000);
+    let claim_b = || godl_api::sdk::claim_stake_gold(b, false, &[1, 2]);
+    send(&mut ctx, &[&bob], &[claim_b()]).await.unwrap();
+    send(&mut ctx, &[&bob], &[claim_b()]).await.unwrap();
+    assert_eq!(claimable_xaut(&mut ctx, &b).await, 40_000);
+    let state: GoldVault = get(&mut ctx, vault).await;
+    assert_eq!(state.stake_outstanding, 0);
+    assert_eq!(
+        state.total_xaut_claimed + token_balance(&mut ctx, gold_vault_xaut_address()).await,
+        600_000
+    );
+}
+
+#[tokio::test]
+async fn full_stake_gold_batch_creates_wallet_and_recipient_and_preserves_dust() {
+    let admin = Keypair::new();
+    let user = Keypair::new();
+    let owner = user.pubkey();
+    let vault = gold_vault_pda().0;
+    let mut state = GoldVault::zeroed();
+    state.stake_gold_round = 1;
+    // Each of nine stakes earns half a base unit. The last half is wallet carry.
+    state.stake_factor = (STAKE_FACTOR_SCALE / (2 * GODL as u128)).to_le_bytes();
+    state.stake_outstanding = 5;
+    state.total_xaut_distributed = 5;
+    let ids = [1, 2, 3, 4, 5, 6, 7, 8];
+    let mut env = gold_env(&admin, &[])
+        .stake_v1(owner, GODL, 0)
+        .account(vault, pod_account(&state))
+        .account(
+            gold_vault_xaut_address(),
+            spl_token_account(XAUT_MINT, &vault, 5, false),
+        );
+    for id in ids {
+        env = env.stake(spec(owner, id, GODL, SCALE, false, 1));
+    }
+    let mut ctx = env.start().await;
+    assert!(!account_exists(&mut ctx, xaut_ata(&owner)).await);
+    let batch = || godl_api::sdk::claim_stake_gold(owner, true, &ids);
+    send(&mut ctx, &[&user], &[batch()]).await.unwrap();
+    assert_eq!(claimable_xaut(&mut ctx, &owner).await, 4);
+    let wallet: StakeGold = get(&mut ctx, stake_gold_pda(owner).0).await;
+    assert_eq!(u128::from_le_bytes(wallet.accrued), STAKE_XAUT_SCALE / 2);
+    let state: GoldVault = get(&mut ctx, vault).await;
+    assert_eq!((state.stake_outstanding, state.total_xaut_claimed), (1, 4));
+    send(&mut ctx, &[&user], &[batch()]).await.unwrap();
+    assert_eq!(
+        get::<StakeGold>(&mut ctx, stake_gold_pda(owner).0).await,
+        wallet
+    );
+    assert_eq!(token_balance(&mut ctx, gold_vault_xaut_address()).await, 1);
+}
+
+#[tokio::test]
+async fn late_checkpoint_uses_settlement_round_not_current_round() {
+    for (first, net) in [(1, 983_000_000), (2, 985_000_000)] {
+        let admin = Keypair::new();
+        let winner = Keypair::new();
+        let (round, board) = resolved_round(&admin.pubkey());
+        let w = winner.pubkey();
+        let mut vault = GoldVault::zeroed();
+        vault.stake_gold_round = first;
+        let mut ctx = start_unlocked(
+            gold_env(&admin, &[])
+                .fund(w)
+                .account(gold_vault_pda().0, pod_account(&vault))
+                .account(board_pda().0, pod_account(&board))
+                .account(round_pda(1).0, pod_account(&round))
+                .account(miner_pda(w).0, pod_account(&round_miner(w, 1))),
+        )
+        .await;
+        send(
+            &mut ctx,
+            &[&winner],
+            &[
+                ix_create_ext(&winner, w),
+                godl_api::sdk::checkpoint_with_miner_extended(w, w, 1),
+            ],
+        )
+        .await
+        .unwrap();
+        let miner: Miner = get(&mut ctx, miner_pda(w).0).await;
+        assert_eq!(miner.rewards_sol, net);
+    }
 }

@@ -59,7 +59,7 @@ pub struct StakeV2 {
     /// and flipped by `MigrateStakeWeight`; new accounts are created at 1.
     pub weight_version: u8,
 
-    /// Buffer for future use
+    /// Little-endian stake gold factor snapshot (16 bytes) and scaled accrual (14 bytes).
     pub buffer: [u8; 30],
 }
 
@@ -93,6 +93,12 @@ pub fn effective_multiplier(multiplier: u64) -> u64 {
 }
 
 impl StakeV2 {
+    /// This pair of terms cannot be produced by the regular lock curve.
+    pub fn is_buy_and_stake(&self) -> bool {
+        self.lock_duration == crate::consts::BUY_STAKE_DURATION
+            && self.multiplier == crate::consts::BUY_STAKE_MULTIPLIER
+    }
+
     /// The multiplier actually applied to reward weight, per this account's
     /// weight version.
     pub fn effective_multiplier(&self) -> u64 {

@@ -1,7 +1,23 @@
 use godl_api::prelude::*;
 use steel::*;
 
-/// Sets the amount of GODL minted per round.
+/// Apply the mining reward and fixed jackpot contribution atomically.
+pub fn process_set_round_emissions(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult {
+    SetRoundEmissions::try_from_bytes(data)?;
+    let [admin, config_info] = accounts else {
+        return Err(ProgramError::NotEnoughAccountKeys);
+    };
+    admin.is_signer()?;
+    let config = config_info
+        .is_writable()?
+        .has_seeds(&[CONFIG], &godl_api::ID)?
+        .as_account_mut::<Config>(&godl_api::ID)?
+        .assert_mut_err(|c| c.admin == *admin.key, GodlError::NotAuthorized.into())?;
+    config.set_round_emissions();
+    Ok(())
+}
+
+/// Sets the amount of GODL allocated to the winning square.
 pub fn process_set_godl_per_round(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramResult {
     // Parse data.
     let args = SetGodlPerRound::try_from_bytes(data)?;

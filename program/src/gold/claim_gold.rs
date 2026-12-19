@@ -43,10 +43,7 @@ pub fn process_claim_gold(accounts: &[AccountInfo<'_>], _data: &[u8]) -> Program
     .ok_or(ProgramError::InvalidAccountData)?;
     extended.update_rewards(gold_vault, miner.rewards_godl);
     let amount = extended.claim();
-    gold_vault.total_xaut_claimed = gold_vault
-        .total_xaut_claimed
-        .checked_add(amount)
-        .ok_or(ProgramError::ArithmeticOverflow)?;
+    gold_vault.record_claim(amount, false)?;
     sol_log(
         &format!(
             "Claiming {} XAUt0",

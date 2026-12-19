@@ -83,6 +83,15 @@ pub enum GodlError {
 
     #[error("Protocol config value is out of range")]
     InvalidProtocolConfig = 26,
+
+    #[error("Buy and Stake quote has expired")]
+    BuyStakeExpired = 27,
+
+    #[error("Buy and Stake did not fill the requested SOL input and minimum GODL output")]
+    BuyStakeFill = 28,
+
+    #[error("Buy and Stake positions cannot be topped up or merged")]
+    BuyStakeRestricted = 29,
 }
 
 error!(GodlError);

@@ -38,6 +38,7 @@ struct Outcome {
     next_round_rent: u64,
     /// Lamports left in the settled round account above its rent.
     round_remaining: u64,
+    config: Config,
     motherlode: SolMotherlode,
     treasury: Treasury,
     round: Round,
@@ -45,13 +46,14 @@ struct Outcome {
 
 /// Settle round 1, which holds `deployed` lamports per square, with a permissionless reset
 /// signed by a stranger.
-async fn reset_round(deployed: &[(usize, u64)]) -> Outcome {
+async fn reset_round(deployed: &[(usize, u64)], first: u32, refund: bool) -> Outcome {
     let admin = Keypair::new();
     let cranker = Keypair::new();
     let fee_collector = Pubkey::new_unique();
     let var = Pubkey::new_unique();
     let mut config = round_config(admin.pubkey(), var);
     config.fee_collector = fee_collector;
+    config.stake_gold_round = first;
 
     let mut board = Board::zeroed();
     board.round_id = 1;
@@ -84,7 +86,14 @@ async fn reset_round(deployed: &[(usize, u64)]) -> Outcome {
         .account(RUSH_SOL_VAULT, system_account(LAMPORTS_PER_SOL))
         .account(
             var,
-            entropy_var_account(board_pda().0, split_reward_value()),
+            entropy_var_account(
+                board_pda().0,
+                if refund {
+                    [255; 32]
+                } else {
+                    split_reward_value()
+                },
+            ),
         )
         .start_with(|pt| {
             pt.add_builtin_program(
@@ -122,6 +131,7 @@ async fn reset_round(deployed: &[(usize, u64)]) -> Outcome {
         cranker_paid: cranker_before - lamports(&mut ctx, cranker.pubkey()).await,
         next_round_rent,
         round_remaining: lamports(&mut ctx, round_pda(1).0).await - round_rent,
+        config: get(&mut ctx, config_pda().0).await,
         motherlode: get(&mut ctx, sol_motherlode_pda().0).await,
         treasury: get(&mut ctx, treasury_pda().0).await,
         round: get(&mut ctx, round_pda(1).0).await,
@@ -142,13 +152,15 @@ fn assert_cranker_unpaid(o: &Outcome) {
 #[tokio::test]
 async fn empty_winning_square_pays_the_full_admin_fee_and_no_crank_reward() {
     let total = 10 * LAMPORTS_PER_SOL;
-    let o = reset_round(&[(3, total)]).await;
+    let o = reset_round(&[(3, total)], 1, false).await;
 
     let admin_fee = total * ADMIN_FEE_BPS / DENOMINATOR_BPS;
     let motherlode = total * SOL_MOTHERLODE_BPS / DENOMINATOR_BPS;
     assert_eq!(admin_fee, LAMPORTS_PER_SOL / 20);
     assert_eq!(o.fee_collected, admin_fee);
     assert_cranker_unpaid(&o);
+    assert_eq!(o.motherlode.amount, 120_000_000);
+    assert_eq!(o.config.stake_gold_lamports, 20_000_000);
     assert_eq!(o.motherlode.amount, motherlode);
     assert_eq!(o.round.total_vaulted, total - admin_fee - motherlode);
     assert_eq!(o.treasury.balance, o.round.total_vaulted);
@@ -161,12 +173,14 @@ async fn winning_round_pays_the_full_admin_fee_and_no_crank_reward() {
     let stake = 4 * LAMPORTS_PER_SOL;
     let losers = 6 * LAMPORTS_PER_SOL;
     let total = stake + losers;
-    let o = reset_round(&[(WINNING_SQUARE, stake), (3, losers)]).await;
+    let o = reset_round(&[(WINNING_SQUARE, stake), (3, losers)], 1, false).await;
 
     let admin_fee = total * ADMIN_FEE_BPS / DENOMINATOR_BPS;
     let motherlode = total * SOL_MOTHERLODE_BPS / DENOMINATOR_BPS;
     assert_eq!(o.fee_collected, admin_fee);
     assert_cranker_unpaid(&o);
+    assert_eq!(o.motherlode.amount, 120_000_000);
+    assert_eq!(o.config.stake_gold_lamports, 20_000_000);
     assert_eq!(o.motherlode.amount, motherlode);
     assert_eq!(o.round.top_miner, SPLIT_ADDRESS);
     let pot = losers - losers * (ADMIN_FEE_BPS + SOL_MOTHERLODE_BPS) / DENOMINATOR_BPS;
@@ -177,4 +191,22 @@ async fn winning_round_pays_the_full_admin_fee_and_no_crank_reward() {
         o.round_remaining,
         total - admin_fee - motherlode - o.round.total_vaulted
     );
+}
+
+#[tokio::test]
+async fn unscheduled_and_earlier_rounds_keep_the_old_fee() {
+    for first in [0, 2] {
+        let o = reset_round(&[(3, LAMPORTS_PER_SOL)], first, false).await;
+        assert_eq!(o.motherlode.amount, 10_000_000);
+        assert_eq!(o.config.stake_gold_lamports, 0);
+    }
+}
+
+#[tokio::test]
+async fn refunds_fund_neither_gold_pool() {
+    let o = reset_round(&[(3, LAMPORTS_PER_SOL)], 1, true).await;
+    assert_eq!(o.motherlode.amount, 0);
+    assert_eq!(o.config.stake_gold_lamports, 0);
+    assert_eq!(o.round_remaining, LAMPORTS_PER_SOL);
+    assert_eq!(o.fee_collected, 0);
 }

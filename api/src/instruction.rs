@@ -1,6 +1,6 @@
 use steel::*;
 
-// ENUM CURSOR: 69
+// ENUM CURSOR: 73
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, TryFromPrimitive)]
 pub enum GodlInstruction {
@@ -99,6 +99,12 @@ pub enum GodlInstruction {
     /// call after the upgrade that added those fields also grows the config account to the
     /// current layout.
     UpdateProtocolConfig = 69,
+    ScheduleStakeGold = 70,
+    ClaimStakeGold = 71,
+    /// Apply both mining and jackpot amounts in a single admin action.
+    SetRoundEmissions = 72,
+    /// Swap SOL through Jupiter into a fresh 90-day stake owned by the buyer.
+    BuyAndStake = 73,
 }
 
 #[repr(C)]
@@ -467,6 +473,29 @@ pub struct ClaimGold {}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ScheduleStakeGold {
+    pub first_round: [u8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct ClaimStakeGold {}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct SetRoundEmissions {}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct BuyAndStake {
+    pub stake_id: [u8; 8],
+    pub sol_in: [u8; 8],
+    pub min_godl_out: [u8; 8],
+    pub expiry_slot: [u8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct CheckpointWithMinerExtended {}
 
 #[repr(C)]
@@ -532,6 +561,10 @@ instruction!(GodlInstruction, CreateMinerExtended);
 instruction!(GodlInstruction, BuyGold);
 instruction!(GodlInstruction, DepositGold);
 instruction!(GodlInstruction, ClaimGold);
+instruction!(GodlInstruction, ScheduleStakeGold);
+instruction!(GodlInstruction, ClaimStakeGold);
+instruction!(GodlInstruction, SetRoundEmissions);
+instruction!(GodlInstruction, BuyAndStake);
 instruction!(GodlInstruction, RebaseTotalUnclaimed);
 instruction!(GodlInstruction, CheckpointWithMinerExtended);
 instruction!(GodlInstruction, PreBuyGold);

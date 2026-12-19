@@ -733,6 +733,17 @@ pub fn set_motherlode_denominator(signer: Pubkey, motherlode_denominator: u64) -
     }
 }
 
+pub fn set_round_emissions(admin: Pubkey) -> Instruction {
+    Instruction {
+        program_id: crate::ID,
+        accounts: vec![
+            AccountMeta::new_readonly(admin, true),
+            AccountMeta::new(config_pda().0, false),
+        ],
+        data: SetRoundEmissions {}.to_bytes(),
+    }
+}
+
 pub fn set_godl_per_round(signer: Pubkey, godl_per_round: u64) -> Instruction {
     let config_address = config_pda().0;
     Instruction {
@@ -837,6 +848,8 @@ pub fn withdraw(signer: Pubkey, amount: u64) -> Instruction {
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
+            AccountMeta::new(stake_gold_pda(signer).0, false),
         ],
         data: Withdraw {
             amount: amount.to_le_bytes(),
@@ -905,6 +918,7 @@ pub fn reconcile_stake_v2(signer: Pubkey, stake_address: Pubkey) -> Instruction 
             AccountMeta::new_readonly(stake_tokens_address, false),
             AccountMeta::new_readonly(MINT_ADDRESS, false),
             AccountMeta::new(treasury_address, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: ReconcileStakeV2 {}.to_bytes(),
     }
@@ -921,6 +935,7 @@ pub fn migrate_stake_weight(signer: Pubkey, stake_address: Pubkey) -> Instructio
             AccountMeta::new(signer, true),
             AccountMeta::new(stake_address, false),
             AccountMeta::new(treasury_address, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: MigrateStakeWeight {}.to_bytes(),
     }
@@ -964,6 +979,7 @@ pub fn compound_yield_v2(signer: Pubkey, authority: Pubkey, id: u64) -> Instruct
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: CompoundYieldV2 {
             id: id.to_le_bytes(),
@@ -995,6 +1011,7 @@ pub fn close_stake_v2(signer: Pubkey, id: u64) -> Instruction {
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new(stake_gold_pda(signer).0, false),
         ],
         data: CloseStakeV2 {
             id: id.to_le_bytes(),
@@ -1043,6 +1060,7 @@ pub fn top_up_stake_v2(signer: Pubkey, id: u64, amount: u64) -> Instruction {
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: TopUpStakeV2 {
             id: id.to_le_bytes(),
@@ -1075,6 +1093,7 @@ pub fn merge_stake_v2(signer: Pubkey, target_id: u64, source_id: u64) -> Instruc
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: MergeStakeV2 {
             target_id: target_id.to_le_bytes(),
@@ -1174,6 +1193,7 @@ pub fn stake_nft(signer: Pubkey, id: u64, asset: Pubkey) -> Instruction {
             AccountMeta::new(treasury_pda().0, false),
             AccountMeta::new_readonly(MPL_CORE_PROGRAM, false),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: StakeNft {
             id: id.to_le_bytes(),
@@ -1194,6 +1214,7 @@ pub fn unstake_nft(signer: Pubkey, id: u64, asset: Pubkey) -> Instruction {
             AccountMeta::new(treasury_pda().0, false),
             AccountMeta::new_readonly(MPL_CORE_PROGRAM, false),
             AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
         ],
         data: UnstakeNft {
             id: id.to_le_bytes(),
@@ -1249,6 +1270,50 @@ pub fn fund_godl_otc(signer: Pubkey, amount: u64) -> Instruction {
         ],
         data: FundGodlOtc {
             amount: amount.to_le_bytes(),
+        }
+        .to_bytes(),
+    }
+}
+
+/// SOL input in lamports and minimum GODL in base units. No oracle or external
+/// swap instructions are required. The program builds the Jupiter CPI itself.
+pub fn buy_and_stake(
+    buyer: Pubkey,
+    stake_id: u64,
+    sol_in: u64,
+    min_godl_out: u64,
+    expiry_slot: u64,
+) -> Instruction {
+    use crate::consts::*;
+    let stake = stake_v2_pda(buyer, stake_id).0;
+    Instruction {
+        program_id: crate::ID,
+        accounts: vec![
+            AccountMeta::new(buyer, true),
+            AccountMeta::new(stake, false),
+            AccountMeta::new(treasury_pda().0, false),
+            AccountMeta::new_readonly(gold_vault_pda().0, false),
+            AccountMeta::new_readonly(MINT_ADDRESS, false),
+            AccountMeta::new_readonly(SOL_MINT, false),
+            AccountMeta::new(get_associated_token_address(&stake, &MINT_ADDRESS), false),
+            AccountMeta::new(get_associated_token_address(&stake, &SOL_MINT), false),
+            AccountMeta::new_readonly(system_program::ID, false),
+            AccountMeta::new_readonly(spl_token::ID, false),
+            AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(JUPITER_PROGRAM, false),
+            AccountMeta::new_readonly(JUPITER_EVENT_AUTHORITY, false),
+            AccountMeta::new_readonly(DAMM_V2_PROGRAM, false),
+            AccountMeta::new_readonly(DAMM_V2_AUTHORITY, false),
+            AccountMeta::new(GODL_SOL_POOL, false),
+            AccountMeta::new(GODL_POOL_VAULT, false),
+            AccountMeta::new(SOL_POOL_VAULT, false),
+            AccountMeta::new_readonly(DAMM_V2_EVENT_AUTHORITY, false),
+        ],
+        data: BuyAndStake {
+            stake_id: stake_id.to_le_bytes(),
+            sol_in: sol_in.to_le_bytes(),
+            min_godl_out: min_godl_out.to_le_bytes(),
+            expiry_slot: expiry_slot.to_le_bytes(),
         }
         .to_bytes(),
     }
@@ -1380,7 +1445,7 @@ pub fn pre_buy_gold(signer: Pubkey, amount: u64) -> Instruction {
         program_id: crate::ID,
         accounts: vec![
             AccountMeta::new(signer, true),
-            AccountMeta::new_readonly(config_pda().0, false),
+            AccountMeta::new(config_pda().0, false),
             AccountMeta::new(sol_motherlode_pda().0, false),
             AccountMeta::new_readonly(gold_vault_pda().0, false),
             AccountMeta::new(gold_vault_sol_address(), false),
@@ -1405,7 +1470,7 @@ pub fn buy_gold(
     let mut accounts = vec![
         AccountMeta::new(signer, true),
         AccountMeta::new(board_pda().0, false),
-        AccountMeta::new_readonly(config_pda().0, false),
+        AccountMeta::new(config_pda().0, false),
         AccountMeta::new_readonly(treasury_pda().0, false),
         AccountMeta::new(gold_vault_pda().0, false),
         AccountMeta::new(gold_vault_sol_address(), false),
@@ -1530,4 +1595,45 @@ pub fn deploy_with_miner_extended(
     }
     .to_bytes();
     ix
+}
+
+pub fn schedule_stake_gold(admin: Pubkey, first_round: u64) -> Instruction {
+    Instruction {
+        program_id: crate::ID,
+        accounts: vec![
+            AccountMeta::new_readonly(admin, true),
+            AccountMeta::new(config_pda().0, false),
+            AccountMeta::new_readonly(board_pda().0, false),
+            AccountMeta::new(gold_vault_pda().0, false),
+        ],
+        data: ScheduleStakeGold {
+            first_round: first_round.to_le_bytes(),
+        }
+        .to_bytes(),
+    }
+}
+
+pub fn claim_stake_gold(signer: Pubkey, legacy: bool, ids: &[u64]) -> Instruction {
+    let mut accounts = vec![
+        AccountMeta::new(signer, true),
+        AccountMeta::new(stake_gold_pda(signer).0, false),
+        AccountMeta::new(gold_vault_pda().0, false),
+        AccountMeta::new(gold_vault_xaut_address(), false),
+        AccountMeta::new(get_associated_token_address(&signer, &XAUT_MINT), false),
+        AccountMeta::new_readonly(XAUT_MINT, false),
+        AccountMeta::new_readonly(system_program::ID, false),
+        AccountMeta::new_readonly(spl_token::ID, false),
+        AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+    ];
+    if legacy {
+        accounts.push(AccountMeta::new_readonly(stake_pda(signer).0, false));
+    }
+    for id in ids {
+        accounts.push(AccountMeta::new(stake_v2_pda(signer, *id).0, false));
+    }
+    Instruction {
+        program_id: crate::ID,
+        accounts,
+        data: ClaimStakeGold {}.to_bytes(),
+    }
 }

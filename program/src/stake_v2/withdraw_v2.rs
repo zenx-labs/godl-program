@@ -12,7 +12,7 @@ pub fn process_withdraw_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Program
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, recipient_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -35,6 +35,7 @@ pub fn process_withdraw_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Program
     associated_token_program.is_program(&spl_associated_token_account::ID)?;
 
     // Auto-migrate to the sqrt weight curve on touch (no-op once version 1).
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
 
     let unlock_at = stake.created_at.saturating_add(stake.lock_duration.max(0));

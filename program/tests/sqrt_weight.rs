@@ -606,7 +606,7 @@ async fn reward_conservation_through_bury_and_claims() {
         .start()
         .await;
 
-    // Three distribution cycles through the REAL bury path (STAKERS_BPS = 3%).
+    // Three distribution cycles through the real manual buyback path.
     const ROUNDS: u64 = 3;
     const BURY: u64 = 1_000 * GODL;
     for _ in 0..ROUNDS {
@@ -619,7 +619,8 @@ async fn reward_conservation_through_bury_and_claims() {
         .unwrap();
         assert_invariant(&mut ctx, &addrs).await;
     }
-    let funded = ROUNDS * (BURY * STAKERS_BPS / DENOMINATOR_BPS); // 90 GODL
+    let funded = ROUNDS * (BURY * STAKERS_BPS / DENOMINATOR_BPS);
+    assert_eq!(funded, 300 * GODL);
 
     // Everyone claims everything.
     let mut claimed_total: u64 = 0;

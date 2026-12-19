@@ -29,7 +29,10 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     signer_info.is_signer()?;
-    let config = config_info.as_account::<Config>(&godl_api::ID)?;
+    let config = config_info
+        .is_writable()?
+        .has_seeds(&[CONFIG], &godl_api::ID)?
+        .as_account_mut::<Config>(&godl_api::ID)?;
     let board = board_info
         .as_account_mut::<Board>(&godl_api::ID)?
         .assert_mut(|b| clock.slot >= b.end_slot.saturating_add(config.intermission_slots()))?;
@@ -159,11 +162,8 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
         .checked_mul(ADMIN_FEE_BPS)
         .ok_or(ProgramError::InvalidInstructionData)?
         / DENOMINATOR_BPS;
-    let sol_motherlode_amount = round
-        .total_deployed
-        .checked_mul(SOL_MOTHERLODE_BPS)
-        .ok_or(ProgramError::InvalidInstructionData)?
-        / DENOMINATOR_BPS;
+    let ml_bps = motherlode_bps(round.id, config.stake_gold_round);
+    let sol_motherlode_amount = config.accrue_motherlode(round.id, round.total_deployed)?;
 
     let winning_square = round.winning_square(r);
 
@@ -171,7 +171,10 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
     if round.deployed[winning_square] == 0 {
         round.total_vaulted = round.total_deployed - total_admin_fee - sol_motherlode_amount;
         treasury.balance += round.total_vaulted;
-        sol_motherlode.amount += sol_motherlode_amount;
+        sol_motherlode.amount = sol_motherlode
+            .amount
+            .checked_add(sol_motherlode_amount)
+            .ok_or(ProgramError::ArithmeticOverflow)?;
 
         program_log(
             &[board_info.clone(), godl_program.clone()],
@@ -206,7 +209,7 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
     // Get winnings amount (total deployed on all non-winning squares).
     let winnings = round.calculate_total_winnings(winning_square);
     let winnings_fees = winnings
-        .checked_mul(ADMIN_FEE_BPS + SOL_MOTHERLODE_BPS)
+        .checked_mul(ADMIN_FEE_BPS + ml_bps)
         .ok_or(ProgramError::InvalidInstructionData)?
         / DENOMINATOR_BPS;
     let winnings = winnings - winnings_fees;
@@ -229,14 +232,7 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
     );
 
     // Calculate mint amounts.
-    let godl_per_round = config.godl_per_round;
-    let mut mint_supply = mint.supply();
-    let mint_amount = MAX_SUPPLY.saturating_sub(mint_supply).min(godl_per_round);
-    mint_supply += mint_amount;
-    let motherlode_denominator = config.motherlode_denominator;
-    let motherlode_mint_amount = MAX_SUPPLY
-        .saturating_sub(mint_supply)
-        .min(godl_per_round / motherlode_denominator);
+    let (mint_amount, motherlode_mint_amount) = config.round_emissions(mint.supply())?;
     let total_mint_amount = mint_amount + motherlode_mint_amount;
 
     round.top_miner_reward = mint_amount;
@@ -290,7 +286,7 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
     }
 
     // The sol motherlode no longer pays out on a hit: it accumulates until `BuyGold` swaps it
-    // into XAUt0 for unrefined GODL holders. `rush_sol_vault_info` is kept in the account list
+    // into XAUt0 for miners and stakers. `rush_sol_vault_info` is kept in the account list
     // for client compatibility but is unused.
 
     // Mint GODL to the treasury.
@@ -320,7 +316,10 @@ pub fn process_reset_permissionless(accounts: &[AccountInfo<'_>], _data: &[u8]) 
 
     if sol_motherlode_amount > 0 {
         round_info.send(sol_motherlode_amount, &sol_motherlode_info);
-        sol_motherlode.amount += sol_motherlode_amount;
+        sol_motherlode.amount = sol_motherlode
+            .amount
+            .checked_add(sol_motherlode_amount)
+            .ok_or(ProgramError::ArithmeticOverflow)?;
     }
 
     program_log(

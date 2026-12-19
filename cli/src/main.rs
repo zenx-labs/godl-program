@@ -166,13 +166,18 @@ enum Commands {
         samples: u64,
     },
     SetMotherlodeDenominator {
-        #[arg(long, help = "New motherlode denominator value")]
+        #[arg(
+            long,
+            help = "Return to a divisor instead of a fixed jackpot contribution"
+        )]
         motherlode_denominator: u64,
     },
     SetGodlPerRound {
-        #[arg(long, help = "New godl per round value")]
+        #[arg(long, help = "Winning square reward in GODL base units")]
         godl_per_round: u64,
     },
+    /// Set 5 GODL for the winning square and 3 GODL for the motherlode per eligible reset.
+    SetRoundEmissions,
     UpdateProtocolConfig {
         #[arg(
             long,
@@ -309,8 +314,29 @@ enum Commands {
         #[arg(long, help = "Amount of XAUt0 to deposit (decimal)")]
         amount: f64,
     },
+    /// Buy GODL through Jupiter and lock all proceeds in a new 90-day stake.
+    BuyAndStake {
+        #[arg(long, help = "New stake id")]
+        id: u64,
+        #[arg(long, help = "SOL input in lamports")]
+        lamports: u64,
+        #[arg(long, help = "Minimum GODL output in base units")]
+        min_godl_out: u64,
+    },
     /// Claim the XAUt0 earned on unrefined GODL.
     ClaimGold,
+    /// Schedule the first mining round funding weighted stake gold (admin, one time).
+    ScheduleStakeGold {
+        #[arg(long)]
+        first_round: u64,
+    },
+    /// Collect stake gold from the provided V2 ids, V1 stake and wallet carry.
+    ClaimStakeGold {
+        #[arg(long, value_delimiter = ',')]
+        ids: Vec<u64>,
+        #[arg(long)]
+        legacy: bool,
+    },
     ExtendProgram {
         #[arg(
             long,
@@ -469,6 +495,10 @@ async fn main() -> Result<(), anyhow::Error> {
         Commands::SetGodlPerRound { godl_per_round } => {
             set_godl_per_round(&rpc, &payer, godl_per_round).await?;
         }
+        Commands::SetRoundEmissions => {
+            let ix = godl_api::sdk::set_round_emissions(payer.pubkey());
+            transaction::submit_transaction(&rpc, &payer, &[ix]).await?;
+        }
         Commands::UpdateProtocolConfig {
             round_slots,
             intermission_slots,
@@ -575,6 +605,27 @@ async fn main() -> Result<(), anyhow::Error> {
         }
         Commands::DepositGold { amount } => {
             deposit_gold(&rpc, &payer, amount).await?;
+        }
+        Commands::ScheduleStakeGold { first_round } => {
+            schedule_stake_gold(&rpc, &payer, first_round).await?;
+        }
+        Commands::ClaimStakeGold { ids, legacy } => {
+            claim_stake_gold(&rpc, &payer, legacy, &ids).await?;
+        }
+        Commands::BuyAndStake {
+            id,
+            lamports,
+            min_godl_out,
+        } => {
+            anyhow::ensure!(
+                lamports > 0 && min_godl_out > 0,
+                "Both amounts must be positive"
+            );
+            let expiry = rpc.get_slot().await?.saturating_add(75);
+            let ix =
+                godl_api::sdk::buy_and_stake(payer.pubkey(), id, lamports, min_godl_out, expiry);
+            transaction::submit_transaction_core(&rpc, &payer, &[ix], Some(400_000), None, true)
+                .await?;
         }
         Commands::ClaimGold => {
             claim_gold(&rpc, &payer).await?;

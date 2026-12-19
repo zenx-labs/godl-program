@@ -41,6 +41,7 @@ fn ix_deposit_v2(signer: Pubkey, id: u64, amount: u64, lock_duration: i64) -> In
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(godl_api::state::gold_vault_pda().0, false),
         ],
         data: godl_api::instruction::DepositV2 {
             id: id.to_le_bytes(),
@@ -65,6 +66,7 @@ fn ix_withdraw_v2(signer: Pubkey, id: u64, amount: u64) -> Instruction {
             AccountMeta::new_readonly(system_program::ID, false),
             AccountMeta::new_readonly(spl_token::ID, false),
             AccountMeta::new_readonly(spl_associated_token_account::ID, false),
+            AccountMeta::new_readonly(godl_api::state::gold_vault_pda().0, false),
         ],
         data: godl_api::instruction::WithdrawV2 {
             id: id.to_le_bytes(),

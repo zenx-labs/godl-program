@@ -4,6 +4,8 @@ mod create_miner_extended;
 mod deposit_gold;
 mod initialize_gold_vault;
 mod pre_buy_gold;
+mod stake_gold;
+pub use stake_gold::*;
 
 pub use buy_gold::*;
 pub use claim_gold::*;

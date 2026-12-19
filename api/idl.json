@@ -108,7 +108,7 @@
       "accounts": [
         { "name": "signer", "isMut": true, "isSigner": true },
         { "name": "board", "isMut": true, "isSigner": false },
-        { "name": "config", "isMut": false, "isSigner": false },
+        { "name": "config", "isMut": true, "isSigner": false },
         { "name": "feeCollector", "isMut": true, "isSigner": false },
         {
           "name": "mint",
@@ -120,8 +120,9 @@
         { "name": "roundNext", "isMut": true, "isSigner": false },
         { "name": "poolRoundNext", "isMut": true, "isSigner": false },
         { "name": "topMiner", "isMut": true, "isSigner": false },
-        { "name": "topMinerPoolMember", "isMut": false, "isSigner": false },
+        { "name": "topMinerPoolMember", "isMut": true, "isSigner": false },
         { "name": "solMotherlode", "isMut": true, "isSigner": false },
+        { "name": "rushSolVault", "isMut": true, "isSigner": false },
         { "name": "treasury", "isMut": true, "isSigner": false },
         { "name": "treasuryTokens", "isMut": true, "isSigner": false },
         {
@@ -154,7 +155,9 @@
           "isMut": false,
           "isSigner": false,
           "address": "rngJSm78htuZREU5F3tb3JKnYSaPx1nMHZxyvNNFmxy"
-        }
+        },
+        { "name": "godlMintAuthority", "isMut": true, "isSigner": false },
+        { "name": "godlMintProgram", "isMut": false, "isSigner": false }
       ],
       "args": []
     },
@@ -236,7 +239,8 @@
           "isSigner": false,
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
-        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false }
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
       ],
       "args": [
         { "name": "id", "type": "u64" },
@@ -275,7 +279,8 @@
           "isSigner": false,
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
-        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false }
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
       ],
       "args": [
         { "name": "id", "type": "u64" },
@@ -353,7 +358,8 @@
           "isSigner": false,
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
-        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false }
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
       ],
       "args": [{ "name": "id", "type": "u64" }]
     },
@@ -470,7 +476,8 @@
           "isMut": false,
           "isSigner": false,
           "address": "11111111111111111111111111111111"
-        }
+        },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
       ],
       "args": [{ "name": "id", "type": "u64" }]
     },
@@ -504,7 +511,8 @@
           "isMut": false,
           "isSigner": false,
           "address": "11111111111111111111111111111111"
-        }
+        },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
       ],
       "args": [{ "name": "id", "type": "u64" }]
     },
@@ -666,7 +674,9 @@
           "isSigner": false,
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
         },
-        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false }
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false },
+        { "name": "minerExtended", "isMut": true, "isSigner": false }
       ],
       "args": [
         { "name": "stakeId", "type": "u64" },
@@ -717,7 +727,7 @@
       "accounts": [
         { "name": "signer", "isMut": true, "isSigner": true },
         { "name": "board", "isMut": true, "isSigner": false },
-        { "name": "config", "isMut": false, "isSigner": false },
+        { "name": "config", "isMut": true, "isSigner": false },
         { "name": "feeCollector", "isMut": true, "isSigner": false },
         {
           "name": "mint",
@@ -729,8 +739,9 @@
         { "name": "roundNext", "isMut": true, "isSigner": false },
         { "name": "poolRoundNext", "isMut": true, "isSigner": false },
         { "name": "topMiner", "isMut": true, "isSigner": false },
-        { "name": "topMinerPoolMember", "isMut": false, "isSigner": false },
+        { "name": "topMinerPoolMember", "isMut": true, "isSigner": false },
         { "name": "solMotherlode", "isMut": true, "isSigner": false },
+        { "name": "rushSolVault", "isMut": true, "isSigner": false },
         { "name": "treasury", "isMut": true, "isSigner": false },
         { "name": "treasuryTokens", "isMut": true, "isSigner": false },
         {
@@ -763,9 +774,211 @@
           "isMut": false,
           "isSigner": false,
           "address": "rngJSm78htuZREU5F3tb3JKnYSaPx1nMHZxyvNNFmxy"
-        }
+        },
+        { "name": "godlMintAuthority", "isMut": true, "isSigner": false },
+        { "name": "godlMintProgram", "isMut": false, "isSigner": false }
       ],
       "args": []
+    },
+    {
+      "name": "withdraw",
+      "discriminant": { "type": "u8", "value": 11 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        { "name": "mint", "isMut": true, "isSigner": false },
+        { "name": "recipient", "isMut": true, "isSigner": false },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "stakeTokens", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false },
+        { "name": "tokenProgram", "isMut": false, "isSigner": false },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false },
+        { "name": "stakeGold", "isMut": true, "isSigner": false }
+      ],
+      "args": [{ "name": "amount", "type": "u64" }]
+    },
+    {
+      "name": "closeStakeV2",
+      "discriminant": { "type": "u8", "value": 56 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        {
+          "name": "mint",
+          "isMut": false,
+          "isSigner": false,
+          "address": "GodL6KZ9uuUoQwELggtVzQkKmU1LfqmDokPibPeDKkhF"
+        },
+        { "name": "recipient", "isMut": true, "isSigner": false },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "stakeTokens", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": false, "isSigner": false },
+        { "name": "treasuryTokens", "isMut": true, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false, "address": "11111111111111111111111111111111" },
+        {
+          "name": "tokenProgram",
+          "isMut": false,
+          "isSigner": false,
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "stakeGold", "isMut": true, "isSigner": false }
+      ],
+      "args": [{ "name": "id", "type": "u64" }]
+    },
+    {
+      "name": "topUpStakeV2",
+      "discriminant": { "type": "u8", "value": 58 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        {
+          "name": "mint",
+          "isMut": false,
+          "isSigner": false,
+          "address": "GodL6KZ9uuUoQwELggtVzQkKmU1LfqmDokPibPeDKkhF"
+        },
+        { "name": "sender", "isMut": true, "isSigner": false },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "stakeTokens", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false, "address": "11111111111111111111111111111111" },
+        {
+          "name": "tokenProgram",
+          "isMut": false,
+          "isSigner": false,
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
+      ],
+      "args": [
+        { "name": "id", "type": "u64" },
+        { "name": "amount", "type": "u64" }
+      ]
+    },
+    {
+      "name": "mergeStakeV2",
+      "discriminant": { "type": "u8", "value": 59 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        {
+          "name": "mint",
+          "isMut": false,
+          "isSigner": false,
+          "address": "GodL6KZ9uuUoQwELggtVzQkKmU1LfqmDokPibPeDKkhF"
+        },
+        { "name": "targetStake", "isMut": true, "isSigner": false },
+        { "name": "targetTokens", "isMut": true, "isSigner": false },
+        { "name": "sourceStake", "isMut": true, "isSigner": false },
+        { "name": "sourceTokens", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false, "address": "11111111111111111111111111111111" },
+        {
+          "name": "tokenProgram",
+          "isMut": false,
+          "isSigner": false,
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
+      ],
+      "args": [
+        { "name": "targetId", "type": "u64" },
+        { "name": "sourceId", "type": "u64" }
+      ]
+    },
+    {
+      "name": "reconcileStakeV2",
+      "discriminant": { "type": "u8", "value": 53 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        { "name": "config", "isMut": false, "isSigner": false },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "stakeTokens", "isMut": false, "isSigner": false },
+        { "name": "mint", "isMut": false, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "migrateStakeWeight",
+      "discriminant": { "type": "u8", "value": 54 },
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "scheduleStakeGold",
+      "discriminant": { "type": "u8", "value": 70 },
+      "accounts": [
+        { "name": "admin", "isMut": false, "isSigner": true },
+        { "name": "config", "isMut": true, "isSigner": false },
+        { "name": "board", "isMut": false, "isSigner": false },
+        { "name": "goldVault", "isMut": true, "isSigner": false }
+      ],
+      "args": [{ "name": "firstRound", "type": "u64" }]
+    },
+    {
+      "name": "claimStakeGold",
+      "discriminant": { "type": "u8", "value": 71 },
+      "docs": ["Append the optional read-only legacy stake and writable StakeV2 positions owned by the signer."],
+      "accounts": [
+        { "name": "signer", "isMut": true, "isSigner": true },
+        { "name": "stakeGold", "isMut": true, "isSigner": false },
+        { "name": "goldVault", "isMut": true, "isSigner": false },
+        { "name": "vaultTokens", "isMut": true, "isSigner": false },
+        { "name": "recipient", "isMut": true, "isSigner": false },
+        { "name": "mint", "isMut": false, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false },
+        { "name": "tokenProgram", "isMut": false, "isSigner": false },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "setRoundEmissions",
+      "discriminant": { "type": "u8", "value": 72 },
+      "accounts": [
+        { "name": "admin", "isMut": false, "isSigner": true },
+        { "name": "config", "isMut": true, "isSigner": false }
+      ],
+      "args": []
+    },
+    {
+      "name": "buyAndStake",
+      "discriminant": { "type": "u8", "value": 73 },
+      "accounts": [
+        { "name": "buyer", "isMut": true, "isSigner": true },
+        { "name": "stake", "isMut": true, "isSigner": false },
+        { "name": "treasury", "isMut": true, "isSigner": false },
+        { "name": "goldVault", "isMut": false, "isSigner": false },
+        { "name": "godlMint", "isMut": false, "isSigner": false },
+        { "name": "solMint", "isMut": false, "isSigner": false },
+        { "name": "stakeGodl", "isMut": true, "isSigner": false },
+        { "name": "stakeSol", "isMut": true, "isSigner": false },
+        { "name": "systemProgram", "isMut": false, "isSigner": false },
+        { "name": "tokenProgram", "isMut": false, "isSigner": false },
+        { "name": "associatedTokenProgram", "isMut": false, "isSigner": false },
+        { "name": "jupiter", "isMut": false, "isSigner": false },
+        { "name": "jupiterEventAuthority", "isMut": false, "isSigner": false },
+        { "name": "dammV2", "isMut": false, "isSigner": false },
+        { "name": "poolAuthority", "isMut": false, "isSigner": false },
+        { "name": "pool", "isMut": true, "isSigner": false },
+        { "name": "poolGodl", "isMut": true, "isSigner": false },
+        { "name": "poolSol", "isMut": true, "isSigner": false },
+        { "name": "dammEventAuthority", "isMut": false, "isSigner": false }
+      ],
+      "args": [
+        { "name": "stakeId", "type": "u64" },
+        { "name": "solIn", "type": "u64" },
+        { "name": "minGodlOut", "type": "u64" },
+        { "name": "expirySlot", "type": "u64" }
+      ]
     }
   ],
   "accounts": [
@@ -810,13 +1023,21 @@
       "type": {
         "kind": "struct",
         "fields": [
+          { "name": "discriminator", "type": "u64" },
           { "name": "admin", "type": "publicKey" },
           { "name": "godl_per_round", "type": "u64" },
           { "name": "bury_authority", "type": "publicKey" },
           { "name": "fee_collector", "type": "publicKey" },
           { "name": "swap_program", "type": "publicKey" },
           { "name": "var_address", "type": "publicKey" },
-          { "name": "motherlode_denominator", "type": "u64" }
+          { "name": "motherlode_denominator", "type": "u64" },
+          { "name": "round_slots", "type": "u64" },
+          { "name": "intermission_slots", "type": "u64" },
+          { "name": "stake_gold_round", "type": "u32" },
+          { "name": "fixed_motherlode_godl", "type": "u32" },
+          { "name": "stake_gold_lamports", "type": "u64" },
+          { "name": "staged_stake_lamports", "type": "u64" },
+          { "name": "pending_stake_xaut", "type": "u64" }
         ]
       }
     },
@@ -898,12 +1119,11 @@
     {
       "name": "StakeV2",
       "discriminator": [115, 0, 0, 0, 0, 0, 0, 0],
-      "docs": [
-        "State for a lockable stake with multiplier and delegated executor."
-      ],
+      "docs": ["State for a lockable stake with multiplier and delegated executor."],
       "type": {
         "kind": "struct",
         "fields": [
+          { "name": "discriminator", "type": "u64" },
           { "name": "id", "type": "u64" },
           { "name": "authority", "type": "publicKey" },
           { "name": "balance", "type": "u64" },
@@ -918,7 +1138,8 @@
           { "name": "executor", "type": "publicKey" },
           { "name": "created_at", "type": "i64" },
           { "name": "is_nft_staked", "type": "u8" },
-          { "name": "buffer", "type": { "array": ["u8", 31] } }
+          { "name": "weight_version", "type": "u8" },
+          { "name": "buffer", "type": { "array": ["u8", 30] } }
         ]
       }
     },
@@ -1034,6 +1255,37 @@
           { "name": "buffer", "type": { "array": ["u8", 32] } }
         ]
       }
+    },
+    {
+      "name": "GoldVault",
+      "discriminator": [120, 0, 0, 0, 0, 0, 0, 0],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "discriminator", "type": "u64" },
+          { "name": "xaut_rewards_factor", "type": { "defined": "Numeric" } },
+          { "name": "pending_xaut", "type": "u64" },
+          { "name": "total_xaut_distributed", "type": "u64" },
+          { "name": "total_xaut_claimed", "type": "u64" },
+          { "name": "total_sol_swapped", "type": "u64" },
+          { "name": "stake_factor", "type": { "array": ["u8", 16] } },
+          { "name": "stake_gold_round", "type": "u32" },
+          { "name": "stake_split_carry", "type": "u32" },
+          { "name": "stake_outstanding", "type": "u64" }
+        ]
+      }
+    },
+    {
+      "name": "StakeGold",
+      "discriminator": [122, 0, 0, 0, 0, 0, 0, 0],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          { "name": "discriminator", "type": "u64" },
+          { "name": "legacy_factor", "type": { "array": ["u8", 16] } },
+          { "name": "accrued", "type": { "array": ["u8", 16] } }
+        ]
+      }
     }
   ],
   "types": [
@@ -1146,7 +1398,22 @@
       "code": 14,
       "name": "OtcQuoteExpired",
       "msg": "OTC quote has expired"
-    }
+    },
+    { "code": 15, "name": "RebaseMismatch", "msg": "Total staked does not match the expected value" },
+    { "code": 16, "name": "StakeNotEmpty", "msg": "Stake balance must be zero to close" },
+    { "code": 17, "name": "StakeNotPhantom", "msg": "Stake account is canonical, not a phantom" },
+    { "code": 18, "name": "MergeSameStake", "msg": "Cannot merge a stake account with itself" },
+    { "code": 19, "name": "StakeV1Deprecated", "msg": "V1 staking deposits are disabled; use DepositV2" },
+    { "code": 20, "name": "GoldSlippageExceeded", "msg": "Gold swap produced less XAUt0 than the minimum" },
+    { "code": 21, "name": "InsufficientMotherlodeBalance", "msg": "Insufficient sol motherlode balance" },
+    { "code": 22, "name": "LegacyCheckpointExpired", "msg": "Legacy checkpoint has expired" },
+    { "code": 23, "name": "GoldDistributionLocked", "msg": "Gold distribution is locked" },
+    { "code": 24, "name": "MinerExtendedMissing", "msg": "Miner extended account is missing" },
+    { "code": 25, "name": "LegacyDeployExpired", "msg": "Legacy deploy has expired" },
+    { "code": 26, "name": "InvalidProtocolConfig", "msg": "Protocol config value is out of range" },
+    { "code": 27, "name": "BuyStakeExpired", "msg": "Buy and Stake quote has expired" },
+    { "code": 28, "name": "BuyStakeFill", "msg": "Buy and Stake did not fill the requested SOL input and minimum GODL output" },
+    { "code": 29, "name": "BuyStakeRestricted", "msg": "Buy and Stake positions cannot be topped up or merged" }
   ],
   "metadata": {
     "address": "mineWsRs2Rmw2jPMkVbgAbDjV1E23yQ8TEodaX3iza4",

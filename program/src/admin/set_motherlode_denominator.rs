@@ -23,7 +23,11 @@ pub fn process_set_motherlode_denominator(
         )?;
     system_program.is_program(&system_program::ID)?;
 
-    // Set motherlode denominator.
+    // Explicitly selecting a divisor restores the legacy formula.
+    if new_motherlode_denominator == 0 {
+        return Err(GodlError::InvalidProtocolConfig.into());
+    }
+    config.fixed_motherlode_godl = 0;
     config.motherlode_denominator = new_motherlode_denominator;
 
     Ok(())

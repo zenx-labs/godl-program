@@ -155,8 +155,17 @@ async fn first_update_grows_a_legacy_config_account() {
     assert_eq!(c.swap_program, legacy.swap_program);
     assert_eq!(c.var_address, legacy.var_address);
     assert_eq!(c.motherlode_denominator, legacy.motherlode_denominator);
+    assert_eq!(c.fixed_motherlode_godl, 0);
     assert_eq!((c.round_slots, c.intermission_slots), (300, 50));
-    assert_eq!(c.buffer, [0; 32]);
+    assert_eq!(
+        (
+            c.stake_gold_round,
+            c.stake_gold_lamports,
+            c.staged_stake_lamports,
+            c.pending_stake_xaut
+        ),
+        (0, 0, 0, 0)
+    );
 
     // From here on the account is a plain update target, and other config reads work again.
     send(&mut ctx, &[&admin], &[ix_update(&admin, 150, 25)])

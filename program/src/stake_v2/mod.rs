@@ -1,3 +1,4 @@
+mod buy_and_stake;
 mod claim_yield_v2;
 mod close_phantom_stake_v2;
 mod close_stake_v2;
@@ -12,6 +13,7 @@ mod top_up_stake_v2;
 mod unstake_nft;
 mod withdraw_v2;
 
+pub use buy_and_stake::*;
 pub use claim_yield_v2::*;
 pub use close_phantom_stake_v2::*;
 pub use close_stake_v2::*;

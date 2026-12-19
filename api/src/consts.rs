@@ -53,6 +53,11 @@ pub const MAX_SUPPLY: u64 = ONE_GODL * 2_100_000;
 /// The maximum GODL per round.
 pub const MAX_GODL_PER_ROUND: u64 = ONE_GODL * 40;
 
+/// Winning square reward in base units.
+pub const ROUND_REWARD: u64 = 5 * ONE_GODL;
+/// Fixed motherlode contribution in whole GODL, as stored in Config.
+pub const MOTHERLODE_GODL_PER_ROUND: u32 = 3;
+
 /// The seed of the automation account PDA.
 pub const AUTOMATION: &[u8] = b"automation";
 
@@ -119,14 +124,17 @@ pub const POOL_ADDRESS: Pubkey = pubkey!("PooL1111111111111111111111111111111111
 /// Admin fee in basis points.
 pub const ADMIN_FEE_BPS: u64 = 50;
 
-/// Sol motherlode fee in basis points.
-pub const SOL_MOTHERLODE_BPS: u64 = 100;
+/// Both portions are computed on gross round deployments.
+pub const MINER_GOLD_BPS: u64 = 100;
+pub const STAKE_GOLD_BPS: u64 = 20;
+pub const SOL_MOTHERLODE_BPS: u64 = MINER_GOLD_BPS + STAKE_GOLD_BPS;
+pub const STAKE_GOLD: &[u8] = b"stake_gold";
 
 /// Referral share in basis points.
 pub const REFERRAL_BPS: u64 = 50;
 
 /// Stakers share in basis points from bury.
-pub const STAKERS_BPS: u64 = 300; // 3%
+pub const STAKERS_BPS: u64 = 1_000; // 10%
 
 /// Admin share in basis points from bury.
 pub const ADMIN_BPS: u64 = 0; // 0%
@@ -167,6 +175,18 @@ pub const MAX_LOCK_DURATION: i64 = 2 * 365 * ONE_DAY;
 pub const MAX_STAKE_MULTIPLIER: u64 = 20;
 /// Fixed-point scale for stake multipliers
 pub const STAKE_MULTIPLIER_SCALE: u64 = 1_000_000_000;
+
+/// Buy and Stake uses the same direct Jupiter RouteV2 market as SOL buybacks.
+pub const BUY_STAKE_DURATION: i64 = 90 * ONE_DAY;
+pub const BUY_STAKE_MULTIPLIER: u64 = 10 * STAKE_MULTIPLIER_SCALE;
+pub const JUPITER_PROGRAM: Pubkey = pubkey!("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+pub const JUPITER_EVENT_AUTHORITY: Pubkey = pubkey!("D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
+pub const DAMM_V2_PROGRAM: Pubkey = pubkey!("cpamdpZCGKUy5JxQXB4dcpGPiikHawvSWAd6mEn1sGG");
+pub const DAMM_V2_AUTHORITY: Pubkey = pubkey!("HLnpSz9h2S4hiLQ43rnSD9XkcUThA7B8hQMKmDaiTLcC");
+pub const DAMM_V2_EVENT_AUTHORITY: Pubkey = pubkey!("3rmHSu74h1ZcmAisVcWerTCiRDQbUrBKmcwptYGjHfet");
+pub const GODL_SOL_POOL: Pubkey = pubkey!("7LFWN87jocBQ252sk6QDQ7T1QyLuq12bnUR5qDUFR4kY");
+pub const GODL_POOL_VAULT: Pubkey = pubkey!("FwWfrFmqpdjh8K91k22eFH4hMeRGVAD8iNWCutSTTqKq");
+pub const SOL_POOL_VAULT: Pubkey = pubkey!("CKXd5ABAKNykGRTm7nzhSm57s4pMNi67jAhEk1Uro1PQ");
 /// Curve exponent (currently unused; linear curve)
 pub const STAKE_CURVE_EXPONENT: f64 = 1.0;
 

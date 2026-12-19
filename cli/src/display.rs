@@ -38,10 +38,11 @@ pub fn print_config(config: &Config) {
     println!("  fee_collector: {}", config.fee_collector);
     println!("  swap_program: {}", config.swap_program);
     println!("  var_address: {}", config.var_address);
-    println!(
-        "  motherlode_denominator: {}",
-        config.motherlode_denominator
-    );
+    if config.fixed_motherlode_godl == 0 {
+        println!("  motherlode_denominator: {}", config.motherlode_denominator);
+    } else {
+        println!("  fixed_motherlode_godl: {}", config.fixed_motherlode_godl);
+    }
     println!("  round_slots: {}", config.round_slots());
     println!("  intermission_slots: {}", config.intermission_slots());
 }

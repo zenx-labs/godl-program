@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use steel::*;
 
-use super::GodlAccount;
+use super::{fee_floor, GodlAccount};
+use crate::consts::STAKERS_BPS;
 
 /// Treasury is a singleton account which is the mint authority for the GODL token and the authority of
 /// the program's global token account.
@@ -20,7 +21,7 @@ pub struct Treasury {
     /// The cumulative GODL distributed to stakers, divided by the total stake at the time of distribution.
     pub stake_rewards_factor: Numeric,
 
-    /// The current total amount of GODL staking deposits.
+    /// Total weighted staking units, including legacy deposits.
     pub total_staked: u64,
 
     /// The current total amount of unclaimed GODL mining rewards.
@@ -31,3 +32,18 @@ pub struct Treasury {
 }
 
 account!(GodlAccount, Treasury);
+
+impl Treasury {
+    /// Both buyback routes share the same allocation. With no stake, the
+    /// entire purchase remains available for burning or the warchest.
+    pub fn distribute_buyback(&mut self, purchased: u64) -> u64 {
+        if self.total_staked == 0 {
+            return 0;
+        }
+        let shared = fee_floor(purchased, STAKERS_BPS);
+        if shared != 0 {
+            self.stake_rewards_factor += Numeric::from_fraction(shared, self.total_staked);
+        }
+        shared
+    }
+}

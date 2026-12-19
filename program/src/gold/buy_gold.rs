@@ -3,8 +3,8 @@ use solana_program::{log::sol_log, native_token::lamports_to_sol};
 use spl_token::amount_to_ui_amount;
 use steel::*;
 
-/// Swap the gold vault's WSOL (funded by `PreBuyGold`) into XAUt0 and distribute it to unrefined
-/// GODL holders through the gold vault rewards factor.
+/// Swap the gold vault's WSOL (funded by `PreBuyGold`) into XAUt0 and distribute the
+/// output across the two rewards factors.
 ///
 /// Mirrors `Bury`: the instruction data after the args is forwarded verbatim to the configured
 /// swap program, with the gold vault PDA as the signing taker. Only the bury authority may call.
@@ -35,9 +35,13 @@ pub fn process_buy_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRes
     signer_info.is_signer()?;
     board_info.as_account_mut::<Board>(&godl_api::ID)?;
     let config = config_info
-        .as_account::<Config>(&godl_api::ID)?
-        .assert(|c| c.bury_authority == *signer_info.key)?;
-    let treasury = treasury_info.as_account::<Treasury>(&godl_api::ID)?;
+        .has_seeds(&[CONFIG], &godl_api::ID)?
+        .is_writable()?
+        .as_account_mut::<Config>(&godl_api::ID)?
+        .assert_mut(|c| c.bury_authority == *signer_info.key)?;
+    let treasury = treasury_info
+        .has_seeds(&[TREASURY], &godl_api::ID)?
+        .as_account::<Treasury>(&godl_api::ID)?;
     let gold_vault = gold_vault_info
         .is_writable()?
         .has_seeds(&[GOLD_VAULT], &godl_api::ID)?
@@ -120,8 +124,19 @@ pub fn process_buy_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> ProgramRes
         .as_str(),
     );
 
-    // Distribute to unrefined GODL holders.
-    let distributed = gold_vault.distribute(xaut_amount, treasury.total_unclaimed)?;
+    // The existing BuyGoldEvent is used to reconstruct miner shares. Keep its
+    // distributed field miner-only, while vault totals include both pools.
+    let (distributed, staked) = gold_vault.distribute_swap(
+        config,
+        pre_swap_sol_balance,
+        xaut_amount,
+        treasury.total_unclaimed,
+        treasury.total_staked,
+    )?;
+    sol_log(&format!(
+        "Stake gold: {} XAUt0 base units across {} weighted units",
+        staked, treasury.total_staked
+    ));
     gold_vault.total_sol_swapped = gold_vault
         .total_sol_swapped
         .checked_add(pre_swap_sol_balance)

@@ -20,7 +20,7 @@ pub fn process_top_up_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Pro
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, sender_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, sender_info, stake_info, stake_tokens_info, treasury_info, system_program, token_program, associated_token_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -46,12 +46,18 @@ pub fn process_top_up_stake_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> Pro
     token_program.is_program(&spl_token::ID)?;
     associated_token_program.is_program(&spl_associated_token_account::ID)?;
 
+    // Only purchased GODL and its earned yield can carry the market incentive.
+    if stake.is_buy_and_stake() {
+        return Err(GodlError::BuyStakeRestricted.into());
+    }
+
     // Validate the amount
     if amount == 0 {
         return Err(GodlError::AmountTooSmall.into());
     }
 
     // Auto-migrate to the sqrt weight curve on touch (no-op once version 1).
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
 
     // The vault must exist and be the stake's canonical ATA. Every canonical

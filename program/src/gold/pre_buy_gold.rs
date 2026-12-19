@@ -24,9 +24,11 @@ pub fn process_pre_buy_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> Progra
         return Err(ProgramError::NotEnoughAccountKeys);
     };
     signer_info.is_signer()?;
-    config_info
-        .as_account::<Config>(&godl_api::ID)?
-        .assert(|c| c.bury_authority == *signer_info.key)?;
+    let config = config_info
+        .has_seeds(&[CONFIG], &godl_api::ID)?
+        .is_writable()?
+        .as_account_mut::<Config>(&godl_api::ID)?
+        .assert_mut(|c| c.bury_authority == *signer_info.key)?;
     let sol_motherlode = sol_motherlode_info
         .is_writable()?
         .has_seeds(&[SOL_MOTHERLODE], &godl_api::ID)?
@@ -52,6 +54,7 @@ pub fn process_pre_buy_gold(accounts: &[AccountInfo<'_>], data: &[u8]) -> Progra
     }
 
     // Send SOL to the WSOL account.
+    config.stage_gold(amount, sol_motherlode.amount)?;
     sol_motherlode_info.send(amount, gold_vault_sol_info);
     sol_motherlode.amount -= amount;
 

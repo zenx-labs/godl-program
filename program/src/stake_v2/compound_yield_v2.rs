@@ -11,7 +11,7 @@ pub fn process_compound_yield_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> P
 
     // Load accounts.
     let clock = Clock::get()?;
-    let [signer_info, mint_info, stake_info, stake_tokens_info, treasury_info, treasury_tokens_info, system_program, token_program, associated_token_program] =
+    let [signer_info, mint_info, stake_info, stake_tokens_info, treasury_info, treasury_tokens_info, system_program, token_program, associated_token_program, gold_vault_info] =
         accounts
     else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -55,6 +55,7 @@ pub fn process_compound_yield_v2(accounts: &[AccountInfo<'_>], data: &[u8]) -> P
         .as_associated_token_account(&treasury_info.key, &mint_info.key)?;
 
     // Auto-migrate to the sqrt weight curve on touch (no-op once version 1).
+    stake.sync_stake_gold(crate::gold::stake_gold_vault(gold_vault_info)?)?;
     stake.migrate_weight(treasury)?;
 
     // Claim all pending rewards.

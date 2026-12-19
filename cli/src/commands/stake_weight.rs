@@ -19,6 +19,7 @@ struct WeightAudit {
     n_v0: usize,
     n_v1: usize,
     n_legacy: usize,
+    n_gold_snapshots: usize,
 }
 
 /// Weighted units of a StakeV2 as if it were at `version`.
@@ -62,6 +63,7 @@ async fn audit(rpc: &RpcClient) -> Result<WeightAudit> {
         n_v0,
         n_v1,
         n_legacy: legacy.len(),
+        n_gold_snapshots: stakes.iter().filter(|(_, s)| s.buffer != [0; 30]).count(),
     })
 }
 
@@ -83,7 +85,21 @@ fn print_audit(a: &WeightAudit) {
 /// treasury.total_staked. Used pre/post rollout and by smoke tests.
 pub async fn verify_stake_weights(rpc: &RpcClient) -> Result<()> {
     let a = audit(rpc).await?;
-    print_audit(&a);
+    check_totals(&a)
+}
+
+/// Before the first gold swap, all existing positions must start from zero.
+pub(super) async fn verify_initial_stake_gold(rpc: &RpcClient) -> Result<()> {
+    let a = audit(rpc).await?;
+    check_totals(&a)?;
+    if a.n_gold_snapshots != 0 {
+        bail!("{} positions already have nonzero stake gold data", a.n_gold_snapshots);
+    }
+    Ok(())
+}
+
+fn check_totals(a: &WeightAudit) -> Result<()> {
+    print_audit(a);
     let drift = a.total_staked as i128 - a.true_sum as i128;
     if drift == 0 {
         println!("OK: invariant holds (drift 0)");
