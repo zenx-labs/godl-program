@@ -210,3 +210,110 @@ async fn refunds_fund_neither_gold_pool() {
     assert_eq!(o.round_remaining, LAMPORTS_PER_SOL);
     assert_eq!(o.fee_collected, 0);
 }
+
+/// Settle round 1 with one small deployment per entry of `winners` on the winning square,
+/// then checkpoint every winner. Returns how many were paid and the lamports the round
+/// keeps above rent afterwards.
+async fn settle_small_winners(first: u32, winners: &[u64], losing: u64) -> (usize, u64) {
+    let admin = Keypair::new();
+    let cranker = Keypair::new();
+    let fee_collector = Pubkey::new_unique();
+    let var = Pubkey::new_unique();
+    let mut config = round_config(admin.pubkey(), var);
+    config.fee_collector = fee_collector;
+    config.stake_gold_round = first;
+    let mut vault = GoldVault::zeroed();
+    vault.stake_gold_round = first;
+
+    let mut board = Board::zeroed();
+    board.round_id = 1;
+    board.start_slot = 850;
+    board.end_slot = 1000;
+    let mut round = Round::zeroed();
+    round.id = 1;
+    round.expires_at = 1000 + ONE_DAY_SLOTS;
+    round.rent_payer = admin.pubkey();
+    if losing > 0 {
+        round.deployed[0] = losing;
+        round.count[0] = 1;
+    }
+    let authorities: Vec<Pubkey> = winners.iter().map(|_| Pubkey::new_unique()).collect();
+    let mut env = EnvBuilder::new(admin.pubkey()).fund(cranker.pubkey());
+    let mut cumulative = 0;
+    for (authority, amount) in authorities.iter().zip(winners) {
+        let mut miner = Miner::zeroed();
+        miner.authority = *authority;
+        miner.round_id = 1;
+        miner.deployed[WINNING_SQUARE] = *amount;
+        miner.cumulative[WINNING_SQUARE] = cumulative;
+        miner.checkpoint_fee = CHECKPOINT_FEE;
+        cumulative += amount;
+        env = env.account(miner_pda(*authority).0, pod_account(&miner));
+    }
+    round.deployed[WINNING_SQUARE] = cumulative;
+    round.count[WINNING_SQUARE] = winners.len() as u64;
+    round.total_deployed = cumulative + losing;
+    let mut round_account = pod_account(&round);
+    let round_rent = solana_sdk::rent::Rent::default().minimum_balance(round_account.data.len());
+    round_account.lamports = round_rent + round.total_deployed;
+
+    let mut ctx = env
+        .account(fee_collector, system_account(LAMPORTS_PER_SOL))
+        .account(config_pda().0, pod_account(&config))
+        .account(gold_vault_pda().0, pod_account(&vault))
+        .account(board_pda().0, pod_account(&board))
+        .account(round_pda(1).0, round_account)
+        .account(
+            sol_motherlode_pda().0,
+            pod_account(&SolMotherlode::zeroed()),
+        )
+        .account(RUSH_SOL_VAULT, system_account(LAMPORTS_PER_SOL))
+        .account(
+            var,
+            entropy_var_account(board_pda().0, split_reward_value()),
+        )
+        .start_with(|pt| {
+            pt.add_builtin_program(
+                "mock_entropy",
+                entropy_api::ID,
+                builtin(processor!(mock_entropy)),
+            )
+        })
+        .await;
+    ctx.warp_to_slot(1000 + INTERMISSION_SLOTS).unwrap();
+    let reset = godl_api::sdk::reset_permissionless(
+        cranker.pubkey(),
+        fee_collector,
+        1,
+        Pubkey::default(),
+        var,
+    );
+    send(&mut ctx, &[&cranker], &[reset]).await.unwrap();
+
+    let mut paid = 0;
+    for authority in &authorities {
+        let ix = godl_api::sdk::checkpoint_with_miner_extended(cranker.pubkey(), *authority, 1);
+        if send(&mut ctx, &[&cranker], &[ix]).await.is_ok() {
+            let miner: Miner = get(&mut ctx, miner_pda(*authority).0).await;
+            assert_eq!(miner.checkpoint_id, 1);
+            assert!(miner.rewards_sol > 0);
+            paid += 1;
+        }
+    }
+    (paid, lamports(&mut ctx, round_pda(1).0).await - round_rent)
+}
+
+/// With the plain rounded-down fee, these 30 winners left the round 13 lamports short of
+/// what the reset had taken, and the last checkpoint could not be paid. Spreading the
+/// rounding across consecutive deployments covers it at the old rate and the new one.
+#[tokio::test]
+async fn every_small_winner_is_paid_at_either_rate() {
+    let winners = [1_000_033u64; 30];
+    for first in [0, 1] {
+        for losing in [0, 7 * LAMPORTS_PER_SOL + 77] {
+            let (paid, left) = settle_small_winners(first, &winners, losing).await;
+            assert_eq!(paid, 30, "first round {first}, losing pot {losing}");
+            assert!(left < 30, "{left} lamports left in the round");
+        }
+    }
+}

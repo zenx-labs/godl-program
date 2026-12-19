@@ -45,6 +45,13 @@ pub async fn set_motherlode_denominator(
     payer: &solana_sdk::signer::keypair::Keypair,
     motherlode_denominator: u64,
 ) -> Result<()> {
+    let config = crate::rpc::get_config(rpc).await?;
+    if config.fixed_motherlode_godl != 0 {
+        println!(
+            "Note: this removes the fixed {} GODL motherlode contribution. Each eligible reset will add godl_per_round / {} instead.",
+            config.fixed_motherlode_godl, motherlode_denominator
+        );
+    }
     let ix = godl_api::sdk::set_motherlode_denominator(payer.pubkey(), motherlode_denominator);
     submit_transaction(rpc, payer, &[ix]).await?;
     Ok(())
@@ -314,11 +321,13 @@ pub async fn close_phantom_stakes(
     let mut closable: Vec<Pubkey> = Vec::new();
     let mut needs_reconcile: Vec<Pubkey> = Vec::new();
     let mut forfeited_rewards: u128 = 0;
+    let mut returned_gold: u128 = 0;
     for (addr, s) in &stakes {
         if *addr != stake_v2_pda(s.authority, s.id).0 {
             if s.balance == 0 {
                 closable.push(*addr);
                 forfeited_rewards += s.rewards as u128;
+                returned_gold += s.stake_gold_accrued() / godl_api::state::STAKE_XAUT_SCALE;
             } else {
                 needs_reconcile.push(*addr);
             }
@@ -337,6 +346,10 @@ pub async fn close_phantom_stakes(
             forfeited_rewards.min(u64::MAX as u128) as u64,
             godl_api::consts::TOKEN_DECIMALS
         )
+    );
+    println!(
+        "Stake gold returned to the staker pool: {} XAUt0 base units",
+        returned_gold
     );
     for addr in &needs_reconcile {
         println!("  skipped (non-zero balance): {addr}");

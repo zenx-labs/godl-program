@@ -36,8 +36,9 @@ pub fn fee_floor(value: u64, bps: u64) -> u64 {
     (value as u128 * bps as u128 / DENOMINATOR_BPS as u128) as u64
 }
 
-/// In new rounds, allocate rounding across consecutive deployments, starting
-/// with the losing pot. This funds the gross fees even with many tiny winners.
+/// Allocate rounding across consecutive deployments, starting with the losing pot, so
+/// the winners' fees always cover what the reset took out, even with many tiny winners.
+/// Each winner pays the plain rounded-down fee or one lamport more, at either rate.
 pub fn winner_fee(
     amount: u64,
     cumulative: u64,
@@ -45,9 +46,6 @@ pub fn winner_fee(
     ml_bps: u64,
 ) -> Result<u64, ProgramError> {
     let bps = ADMIN_FEE_BPS + ml_bps;
-    if ml_bps == MINER_GOLD_BPS {
-        return Ok(fee_floor(amount, bps).max(1));
-    }
     let start = losing.checked_add(cumulative).ok_or(OVERFLOW)?;
     let end = start.checked_add(amount).ok_or(OVERFLOW)?;
     Ok((fee_floor(end, bps) - fee_floor(start, bps)).max(1))
@@ -160,6 +158,30 @@ impl GoldVault {
         Ok(())
     }
 
+    /// Return an accrual nobody can claim to the staker pool. Whole base units become
+    /// pending again and are shared out by the next swap that finds weight. The fraction
+    /// below one base unit stays outstanding.
+    pub fn forfeit_stake_gold(
+        &mut self,
+        config: &mut Config,
+        accrued: u128,
+    ) -> Result<u64, ProgramError> {
+        let amount = u64::try_from(accrued / STAKE_XAUT_SCALE)
+            .unwrap_or(u64::MAX)
+            .min(self.stake_outstanding);
+        self.stake_outstanding -= amount;
+        self.total_xaut_distributed = self
+            .total_xaut_distributed
+            .checked_sub(amount)
+            .ok_or(OVERFLOW)?;
+        self.pending_xaut = self.pending_xaut.checked_add(amount).ok_or(OVERFLOW)?;
+        config.pending_stake_xaut = config
+            .pending_stake_xaut
+            .checked_add(amount)
+            .ok_or(OVERFLOW)?;
+        Ok(amount)
+    }
+
     fn earned(&self, last: [u8; 16], weight: u64) -> Result<u128, ProgramError> {
         let delta = u128::from_le_bytes(self.stake_factor)
             .checked_sub(u128::from_le_bytes(last))
@@ -193,7 +215,14 @@ impl StakeGold {
 impl StakeV2 {
     // The existing 30 reserved bytes fit a u128 factor and 112-bit scaled
     // balance. Even u64::MAX base units at 10^12 precision fit into 104 bits.
+    //
+    // These bytes were reserved before this layout, so nothing is taken from them on
+    // trust. An accrual only ever appears together with a nonzero snapshot, so a position
+    // that has never settled reads as having earned nothing.
     pub fn stake_gold_accrued(&self) -> u128 {
+        if self.buffer[..16] == [0; 16] {
+            return 0;
+        }
         let mut bytes = [0; 16];
         bytes[..14].copy_from_slice(&self.buffer[16..]);
         u128::from_le_bytes(bytes)
@@ -220,6 +249,14 @@ impl StakeV2 {
     pub fn sync_stake_gold(&mut self, vault: &GoldVault) -> ProgramResult {
         let mut last = [0; 16];
         last.copy_from_slice(&self.buffer[..16]);
+        if u128::from_le_bytes(last) > u128::from_le_bytes(vault.stake_factor) {
+            // The factor only grows, so no settlement leaves a snapshot ahead of it. Start
+            // the position from the current factor with nothing accrued instead of failing,
+            // which would block every withdrawal from it.
+            self.buffer[16..].fill(0);
+            self.buffer[..16].copy_from_slice(&vault.stake_factor);
+            return Ok(());
+        }
         if last != vault.stake_factor {
             self.add_stake_gold(vault.earned(last, self.weighted_units()?)?)?;
             self.buffer[..16].copy_from_slice(&vault.stake_factor);

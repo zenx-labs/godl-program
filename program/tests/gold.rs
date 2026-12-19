@@ -1106,14 +1106,32 @@ async fn scheduled_reset_swap_weighted_claim_and_exit() {
     )
     .await
     .unwrap();
-    assert!(send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), 2)])
-        .await
-        .is_err());
+    // Until the scheduled round opens, the admin can move the schedule or cancel it.
+    for first in [7, 0, 1] {
+        send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), first)])
+            .await
+            .unwrap();
+        let cfg: Config = get(&mut ctx, config_pda().0).await;
+        let state: GoldVault = get(&mut ctx, vault).await;
+        assert_eq!(
+            (cfg.stake_gold_round, state.stake_gold_round),
+            (first as u32, first as u32)
+        );
+        assert!(send(&mut ctx, &[&alice], &[schedule(a, 3)]).await.is_err());
+    }
 
     let mut board = Board::zeroed();
     board.round_id = 1;
     board.end_slot = 1000;
     ctx.set_account(&board_pda().0, &pod_account(&board).into());
+    // Round 1 is open: miners are deploying under the new rate, so it is final.
+    for first in [0, 2, 9] {
+        assert!(
+            send(&mut ctx, &[&admin], &[schedule(admin.pubkey(), first)])
+                .await
+                .is_err()
+        );
+    }
 
     ctx.warp_to_slot(1000 + INTERMISSION_SLOTS).unwrap();
     set_time(&mut ctx, LEGACY_INSTRUCTION_EXPIRY_TS).await;

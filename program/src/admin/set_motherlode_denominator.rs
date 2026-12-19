@@ -27,6 +27,12 @@ pub fn process_set_motherlode_denominator(
     if new_motherlode_denominator == 0 {
         return Err(GodlError::InvalidProtocolConfig.into());
     }
+    if config.fixed_motherlode_godl != 0 {
+        solana_program::log::sol_log(&format!(
+            "Fixed motherlode contribution of {} GODL per round removed; the divisor applies again",
+            config.fixed_motherlode_godl
+        ));
+    }
     config.fixed_motherlode_godl = 0;
     config.motherlode_denominator = new_motherlode_denominator;
 

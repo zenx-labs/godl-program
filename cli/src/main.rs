@@ -325,9 +325,10 @@ enum Commands {
     },
     /// Claim the XAUt0 earned on unrefined GODL.
     ClaimGold,
-    /// Schedule the first mining round funding weighted stake gold (admin, one time).
+    /// Schedule the first mining round funding weighted stake gold (admin). Can be moved, or
+    /// cancelled with 0, until that round opens.
     ScheduleStakeGold {
-        #[arg(long)]
+        #[arg(long, help = "A future round id, or 0 to cancel a pending schedule")]
         first_round: u64,
     },
     /// Collect stake gold from the provided V2 ids, V1 stake and wallet carry.

@@ -38,6 +38,25 @@ fn jupiter_fixture(_: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> Program
         .all(|a| a.key == accounts[0].key));
     // Deliberately misfill one input to exercise the outer program's checks.
     let spent = if amount == SOL_IN + 1 { SOL_IN } else { amount };
+    // A router that fills correctly but leaves itself an allowance on the stake's vault.
+    if amount == SOL_IN + 2 {
+        invoke(
+            &spl_token::instruction::approve(
+                &spl_token::ID,
+                accounts[2].key,
+                accounts[15].key,
+                accounts[0].key,
+                &[],
+                1,
+            )?,
+            &[
+                accounts[2].clone(),
+                accounts[15].clone(),
+                accounts[0].clone(),
+                accounts[5].clone(),
+            ],
+        )?;
+    }
     for (from, to, qty) in [(1, 16, spent), (15, 2, BOUGHT)] {
         invoke(
             &spl_token::instruction::transfer(
@@ -105,6 +124,15 @@ fn purchase(buyer: Pubkey) -> Instruction {
     buy_and_stake(buyer, ID, SOL_IN, BOUGHT, 100)
 }
 
+/// The purchase with the compute limit clients send. The cost varies with how many bump
+/// attempts the buyer's addresses need, and the 200,000 default is too tight for some.
+fn purchase_tx(buyer: Pubkey) -> [Instruction; 2] {
+    [
+        ComputeBudgetInstruction::set_compute_unit_limit(400_000),
+        purchase(buyer),
+    ]
+}
+
 #[tokio::test]
 async fn market_fill_uses_only_the_new_output_and_current_reward_factors() {
     let user = Keypair::new();
@@ -163,11 +191,18 @@ async fn failed_and_partial_fills_rollback_all_balances_and_rent() {
     let buyer = user.pubkey();
     let mut ctx = bank(buyer, 0).await;
     let address = stake_v2_pda(buyer, ID).0;
-    for (input, minimum) in [(SOL_IN, BOUGHT + 1), (SOL_IN + 1, BOUGHT)] {
+    for (input, minimum) in [
+        (SOL_IN, BOUGHT + 1),
+        (SOL_IN + 1, BOUGHT),
+        (SOL_IN + 2, BOUGHT),
+    ] {
         let before = lamports(&mut ctx, buyer).await;
-        let ix = buy_and_stake(buyer, ID, input, minimum, 100);
+        let ixs = [
+            ComputeBudgetInstruction::set_compute_unit_limit(400_000),
+            buy_and_stake(buyer, ID, input, minimum, 100),
+        ];
         assert_custom_err(
-            send(&mut ctx, &[&user], &[ix]).await,
+            send(&mut ctx, &[&user], &ixs).await,
             GodlError::BuyStakeFill as u32,
         );
         assert_eq!(before - lamports(&mut ctx, buyer).await, 5000);
@@ -228,7 +263,7 @@ async fn lock_and_multiplier_are_specific_to_the_purchase() {
     let user = Keypair::new();
     let buyer = user.pubkey();
     let mut ctx = bank(buyer, 0).await;
-    send(&mut ctx, &[&user], &[purchase(buyer)]).await.unwrap();
+    send(&mut ctx, &[&user], &purchase_tx(buyer)).await.unwrap();
     let address = stake_v2_pda(buyer, ID).0;
     let other = stake_v2_pda(buyer, ID + 1).0;
     let stake: StakeV2 = get(&mut ctx, address).await;
@@ -276,7 +311,7 @@ async fn market_stake_earns_gold_and_godl_and_only_yield_can_compound() {
     let user = Keypair::new();
     let buyer = user.pubkey();
     let mut ctx = bank(buyer, 0).await;
-    send(&mut ctx, &[&user], &[purchase(buyer)]).await.unwrap();
+    send(&mut ctx, &[&user], &purchase_tx(buyer)).await.unwrap();
     let address = stake_v2_pda(buyer, ID).0;
     let stake: StakeV2 = get(&mut ctx, address).await;
     let weight = stake.weighted_units().unwrap();

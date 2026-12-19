@@ -23,10 +23,15 @@ pub fn process_schedule_stake_gold(accounts: &[AccountInfo<'_>], data: &[u8]) ->
         .is_writable()?
         .has_seeds(&[GOLD_VAULT], &godl_api::ID)?
         .as_account_mut::<GoldVault>(&godl_api::ID)?;
-    if first <= board.round_id
+    // The schedule can be moved, or cancelled with zero, until the scheduled round opens.
+    // From then on miners have deployed under the new rate and it stays in force.
+    let scheduled = config.stake_gold_round;
+    let started = scheduled != 0 && board.round_id >= u64::from(scheduled);
+    if started
+        || (first == 0 && scheduled == 0)
+        || (first != 0 && first <= board.round_id)
         || first > u32::MAX as u64
-        || config.stake_gold_round != 0
-        || vault.stake_gold_round != 0
+        || vault.stake_gold_round != scheduled
         || config.stake_gold_lamports != 0
         || config.staged_stake_lamports != 0
         || config.pending_stake_xaut != 0

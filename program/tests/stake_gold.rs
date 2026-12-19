@@ -109,9 +109,8 @@ fn randomized_mining_and_gold_accounting_conserves_both_pools() {
         let gross = losers + winners;
         let ml = c.accrue_motherlode(round, gross).unwrap();
         assert_eq!(ml, gross * if round < 10 { 100 } else { 120 } / 10_000);
-        if round >= 10 {
-            assert!(fees + fee_floor(losers, 170) >= ml + fee_floor(gross, 50));
-        }
+        // Winners' fees plus the losing pot's cover what the reset takes, at either rate.
+        assert!(fees + fee_floor(losers, 50 + bps) >= ml + fee_floor(gross, 50));
         total_staker_in += ml - gross / 100;
         sol += ml;
         if round % 7 != 0 {
@@ -170,10 +169,95 @@ fn layouts_and_checked_arithmetic() {
     v.stake_factor = u128::MAX.to_le_bytes();
     assert!(v.distribute_swap(&mut c, 10, 10, 1, 1).is_err());
     let mut s = StakeV2::zeroed();
+    s.buffer[0] = 1;
     assert!(s.add_stake_gold(1u128 << 112).is_err());
     let max = u64::MAX as u128 * STAKE_XAUT_SCALE;
     s.add_stake_gold(max).unwrap();
     assert_eq!(s.take_stake_gold(), max);
+}
+
+#[test]
+fn reserved_bytes_are_not_trusted_before_the_first_settlement() {
+    let factor = 3 * STAKE_FACTOR_SCALE / GODL as u128;
+    let mut vault = GoldVault::zeroed();
+    let mut position = StakeV2::zeroed();
+    position.balance = GODL;
+    position.multiplier = SCALE;
+
+    // Leftover bytes where the accrual lives, on a position that never settled.
+    position.buffer[16..].fill(0xAB);
+    assert_eq!(position.stake_gold_accrued(), 0);
+    assert_eq!(position.take_stake_gold(), 0);
+    position.buffer[16..].fill(0xAB);
+    position.sync_stake_gold(&vault).unwrap();
+    assert_eq!(position.stake_gold_accrued(), 0);
+    // The first real settlement replaces them with exactly what was earned.
+    vault.stake_factor = factor.to_le_bytes();
+    position.sync_stake_gold(&vault).unwrap();
+    assert_eq!(position.stake_gold_accrued(), 3 * STAKE_XAUT_SCALE);
+    assert_eq!(position.buffer[..16], vault.stake_factor);
+
+    // A snapshot ahead of the vault cannot come from a settlement. The position starts
+    // over from the current factor and stays usable, before and after the first swap.
+    for vault_factor in [0, factor] {
+        vault.stake_factor = vault_factor.to_le_bytes();
+        let mut stale = position;
+        stale.buffer = [0xCD; 30];
+        stale.sync_stake_gold(&vault).unwrap();
+        assert_eq!(stale.buffer[..16], vault.stake_factor);
+        assert_eq!(stale.stake_gold_accrued(), 0);
+        vault.stake_factor = (vault_factor + factor).to_le_bytes();
+        stale.sync_stake_gold(&vault).unwrap();
+        assert_eq!(stale.stake_gold_accrued(), 3 * STAKE_XAUT_SCALE);
+    }
+}
+
+#[test]
+fn forfeited_accrual_returns_to_the_staker_pool() {
+    let (mut c, mut v) = new_pools();
+    c.staged_stake_lamports = 60;
+    assert_eq!(
+        v.distribute_swap(&mut c, 60, 100, 0, 4 * GODL).unwrap(),
+        (0, 100)
+    );
+    let mut holder = StakeV2::zeroed();
+    holder.balance = 2 * GODL;
+    holder.multiplier = SCALE;
+    let mut phantom = holder;
+    holder.sync_stake_gold(&v).unwrap();
+    phantom.sync_stake_gold(&v).unwrap();
+    // The phantom's 50 units go back whole. Nothing is lost or created.
+    assert_eq!(
+        v.forfeit_stake_gold(&mut c, phantom.take_stake_gold())
+            .unwrap(),
+        50
+    );
+    let ledgers = |v: &GoldVault, c: &Config| {
+        (
+            v.stake_outstanding,
+            v.total_xaut_distributed,
+            v.pending_xaut,
+            c.pending_stake_xaut,
+        )
+    };
+    assert_eq!(ledgers(&v, &c), (50, 50, 50, 50));
+    // A fraction below one base unit stays outstanding, and an accrual larger than the
+    // whole staker ledger cannot push it below zero.
+    assert_eq!(
+        v.forfeit_stake_gold(&mut c, STAKE_XAUT_SCALE - 1).unwrap(),
+        0
+    );
+    let (mut v2, mut c2) = (v, c);
+    assert_eq!(v2.forfeit_stake_gold(&mut c2, u128::MAX).unwrap(), 50);
+    assert_eq!(ledgers(&v2, &c2), (0, 0, 100, 100));
+    // The next swap that finds weight shares the returned amount with whoever is staked.
+    assert_eq!(
+        v.distribute_swap(&mut c, 60, 0, 0, 2 * GODL).unwrap(),
+        (0, 50)
+    );
+    holder.sync_stake_gold(&v).unwrap();
+    assert_eq!(holder.stake_gold_accrued(), 100 * STAKE_XAUT_SCALE);
+    assert_eq!(ledgers(&v, &c), (100, 100, 0, 0));
 }
 
 #[tokio::test]
@@ -293,6 +377,10 @@ async fn stake_creation_top_up_migration_merge_and_compounding_settle_old_weight
     assert_eq!(migrated.stake_gold_accrued(), 4 * STAKE_XAUT_SCALE);
     vault.stake_factor = (2 * STAKE_FACTOR_SCALE / GODL as u128).to_le_bytes();
     ctx.set_account(&gold_vault_pda().0, &pod_account(&vault).into());
+    // The top-up and the merge restarted the minimum hold.
+    let mut clock: Clock = ctx.banks_client.get_sysvar().await.unwrap();
+    clock.unix_timestamp += MIN_STAKE_HOLD;
+    ctx.set_sysvar(&clock);
     send(&mut ctx, &[&user], &[ix_withdraw_v2(u, 1, GODL)])
         .await
         .unwrap();

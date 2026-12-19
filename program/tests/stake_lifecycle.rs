@@ -346,6 +346,135 @@ async fn phantom_close_allows_nft_flag() {
     assert_invariant(&mut ctx, &[]).await;
 }
 
+#[tokio::test]
+async fn phantom_close_returns_stake_gold_to_the_pool() {
+    let victim = Keypair::new();
+    let admin = Keypair::new();
+    let odd_address = Keypair::new().pubkey();
+    let s = spec(victim.pubkey(), 0, 0, 20 * SCALE, false, 1);
+
+    // The phantom settled 7.5 base units of XAUt0 while its weight still counted. It can
+    // never claim them: ClaimStakeGold only accepts the canonical address.
+    let mut vault = GoldVault::zeroed();
+    vault.stake_factor = STAKE_FACTOR_SCALE.to_le_bytes();
+    vault.stake_outstanding = 10;
+    vault.total_xaut_distributed = 10;
+    let mut state = s.state();
+    state.buffer[..16].copy_from_slice(&vault.stake_factor);
+    state.add_stake_gold(75 * STAKE_XAUT_SCALE / 10).unwrap();
+
+    let mut ctx = EnvBuilder::new(admin.pubkey())
+        .stake_at(odd_address, s)
+        .account(odd_address, pod_account(&state))
+        .account(gold_vault_pda().0, pod_account(&vault))
+        .start()
+        .await;
+
+    // The account list from before this change is refused.
+    let mut old = godl_api::sdk::close_phantom_stake_v2(admin.pubkey(), odd_address);
+    old.accounts.pop();
+    assert!(send(&mut ctx, &[&admin], &[old]).await.is_err());
+
+    send(
+        &mut ctx,
+        &[&admin],
+        &[godl_api::sdk::close_phantom_stake_v2(admin.pubkey(), odd_address)],
+    )
+    .await
+    .unwrap();
+
+    assert!(!account_exists(&mut ctx, odd_address).await);
+    // Whole units are pending for the next swap; the half unit stays outstanding as dust.
+    let vault: GoldVault = get(&mut ctx, gold_vault_pda().0).await;
+    let config: Config = get(&mut ctx, config_pda().0).await;
+    assert_eq!(
+        (
+            vault.stake_outstanding,
+            vault.total_xaut_distributed,
+            vault.pending_xaut,
+            config.pending_stake_xaut
+        ),
+        (3, 3, 7, 7)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Minimum hold
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn deposits_and_top_ups_wait_out_the_minimum_hold() {
+    let user = Keypair::new();
+    let admin = Keypair::new();
+    let u = user.pubkey();
+    let mut ctx = EnvBuilder::new(admin.pubkey())
+        .fund(u)
+        .token(u, 100 * GODL)
+        .start()
+        .await;
+    let withdraw = |id| ix_withdraw_v2(u, id, GODL);
+    let locked = 4; // GodlError::StakeLocked
+
+    // An unlocked deposit, a lock shorter than the hold, and a longer lock.
+    send(
+        &mut ctx,
+        &[&user],
+        &[
+            ix_deposit_v2(u, 1, 10 * GODL, 0),
+            ix_deposit_v2(u, 2, 10 * GODL, 3 * ONE_DAY),
+            ix_deposit_v2(u, 3, 10 * GODL, 30 * ONE_DAY),
+        ],
+    )
+    .await
+    .unwrap();
+    let created: StakeV2 = get(&mut ctx, stake_v2_pda(u, 1).0).await;
+    let start = created.created_at;
+    assert_eq!(created.multiplier, SCALE, "the hold earns no multiplier");
+    assert_eq!(created.unlock_at(), start + MIN_STAKE_HOLD);
+    let long: StakeV2 = get(&mut ctx, stake_v2_pda(u, 3).0).await;
+    assert_eq!(long.unlock_at(), start + 30 * ONE_DAY);
+
+    // Leaving in the same block, or any time inside the hold, is refused.
+    let mut clock: Clock = ctx.banks_client.get_sysvar().await.unwrap();
+    for id in [1, 2, 3] {
+        assert_custom_err(send(&mut ctx, &[&user], &[withdraw(id)]).await, locked);
+    }
+    clock.unix_timestamp = start + MIN_STAKE_HOLD - 1;
+    ctx.set_sysvar(&clock);
+    for id in [1, 2, 3] {
+        assert_custom_err(send(&mut ctx, &[&user], &[withdraw(id)]).await, locked);
+    }
+    clock.unix_timestamp += 1;
+    ctx.set_sysvar(&clock);
+    for id in [1, 2] {
+        send(&mut ctx, &[&user], &[withdraw(id)]).await.unwrap();
+    }
+    assert_custom_err(send(&mut ctx, &[&user], &[withdraw(3)]).await, locked);
+
+    // New weight restarts the hold for the whole position. Compounding does not.
+    send(
+        &mut ctx,
+        &[&user],
+        &[godl_api::sdk::top_up_stake_v2(u, 1, GODL)],
+    )
+    .await
+    .unwrap();
+    assert_custom_err(send(&mut ctx, &[&user], &[withdraw(1)]).await, locked);
+    send(&mut ctx, &[&user], &[withdraw(2)]).await.unwrap();
+    clock.unix_timestamp += MIN_STAKE_HOLD;
+    ctx.set_sysvar(&clock);
+    send(&mut ctx, &[&user], &[withdraw(1)]).await.unwrap();
+    assert_invariant(
+        &mut ctx,
+        &[
+            stake_v2_pda(u, 1).0,
+            stake_v2_pda(u, 2).0,
+            stake_v2_pda(u, 3).0,
+        ],
+    )
+    .await;
+}
+
 // ---------------------------------------------------------------------------
 // TopUpStakeV2
 // ---------------------------------------------------------------------------

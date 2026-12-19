@@ -1023,7 +1023,8 @@ pub fn close_stake_v2(signer: Pubkey, id: u64) -> Instruction {
 // Admin sweep of exploit-era phantom stakes: the stake address is passed
 // directly (phantom stakes are not canonical PDAs and cannot be re-derived from
 // authority + id), mirroring `reconcile_stake_v2`. Pending rewards are
-// forfeited and the account rent is swept into the treasury.
+// forfeited and the account rent is swept into the treasury. Stake gold it
+// accrued returns to the staker pool, so Config and the gold vault are writable.
 pub fn close_phantom_stake_v2(signer: Pubkey, stake_address: Pubkey) -> Instruction {
     let config_address = config_pda().0;
     let treasury_address = treasury_pda().0;
@@ -1031,9 +1032,10 @@ pub fn close_phantom_stake_v2(signer: Pubkey, stake_address: Pubkey) -> Instruct
         program_id: crate::ID,
         accounts: vec![
             AccountMeta::new(signer, true),
-            AccountMeta::new_readonly(config_address, false),
+            AccountMeta::new(config_address, false),
             AccountMeta::new(stake_address, false),
             AccountMeta::new(treasury_address, false),
+            AccountMeta::new(gold_vault_pda().0, false),
         ],
         data: ClosePhantomStakeV2 {}.to_bytes(),
     }
